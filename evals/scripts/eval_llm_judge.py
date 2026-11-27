@@ -28,7 +28,7 @@ API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 
 DEFAULT_JUDGE_MODELS = [
     "gemini-3.1-flash-lite",
-    "gemini-flash-lite-latest",
+    "gemini-3.5-flash-lite",
     "gemma-4-26b-a4b-it",
 ]
 

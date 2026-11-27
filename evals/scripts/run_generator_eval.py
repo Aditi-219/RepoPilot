@@ -655,8 +655,10 @@ class RepoPilotJudgeLLM(_DeepEvalBaseLLM):  # type: ignore[misc]
         self._sync_sem = threading.Semaphore(self.concurrency)
         self._async_sem_instance: asyncio.Semaphore | None = None
         self._cache_lock = threading.Lock()
+        self._no_judge_cache = os.getenv("EVAL_NO_JUDGE_CACHE", "").strip() == "1"
+        self._max_gemini_requests = int(os.getenv("EVAL_MAX_GEMINI_REQUESTS", "300"))
         self._cache_path = judge_cache_path
-        self._cache: dict[str, str] = _load_cache(judge_cache_path)
+        self._cache: dict[str, str] = {} if self._no_judge_cache else _load_cache(judge_cache_path)
         self.http_requests_count: int = 0
         self.cache_hits_count: int = 0
         self.prompt_tokens: int = 0
@@ -757,6 +759,8 @@ class RepoPilotJudgeLLM(_DeepEvalBaseLLM):  # type: ignore[misc]
     # --- Cache management --------------------------------------------------
 
     def _get_or_call_sync(self, prompt: str) -> str:
+        if self._no_judge_cache:
+            return self._call_sync_with_retry(prompt)
         key = make_judge_cache_key(self.judge_model, self.temperature, prompt)
         if key in self._cache:
             return self._cache[key]
@@ -766,6 +770,8 @@ class RepoPilotJudgeLLM(_DeepEvalBaseLLM):  # type: ignore[misc]
         return raw
 
     async def _get_or_call_async(self, prompt: str) -> str:
+        if self._no_judge_cache:
+            return await self._call_async_with_retry(prompt)
         key = make_judge_cache_key(self.judge_model, self.temperature, prompt)
         if key in self._cache:
             return self._cache[key]
@@ -938,6 +944,10 @@ class RepoPilotJudgeLLM(_DeepEvalBaseLLM):  # type: ignore[misc]
                 f"{self.judge_model}:generateContent?key={self.api_key}"
             )
             with httpx.Client(headers={"Connection": "close"}, timeout=60.0) as client:
+                if self.http_requests_count >= self._max_gemini_requests:
+                    raise RuntimeError(
+                        f"Hard request cap ({self._max_gemini_requests}) reached — aborting."
+                    )
                 self.http_requests_count += 1
                 res = client.post(url, json=self._gemini_payload(prompt))
             if res.status_code in (429, 503):
@@ -966,6 +976,10 @@ class RepoPilotJudgeLLM(_DeepEvalBaseLLM):  # type: ignore[misc]
                 f"{self.judge_model}:generateContent?key={self.api_key}"
             )
             async with httpx.AsyncClient(headers={"Connection": "close"}, timeout=60.0) as client:
+                if self.http_requests_count >= self._max_gemini_requests:
+                    raise RuntimeError(
+                        f"Hard request cap ({self._max_gemini_requests}) reached — aborting."
+                    )
                 self.http_requests_count += 1
                 res = await client.post(url, json=self._gemini_payload(prompt))
             if res.status_code in (429, 503):
@@ -1400,6 +1414,7 @@ def run_generator_eval(  # noqa: PLR0912, PLR0914, PLR0915
     judge_concurrency: int = 2,
     skip_judge: bool = False,
     metrics_list: list[str] | None = None,
+    no_answer_cache: bool = False,
 ) -> dict[str, Any]:
     """Run the generator evaluation and return the full run payload.
 
@@ -1442,7 +1457,7 @@ def run_generator_eval(  # noqa: PLR0912, PLR0914, PLR0915
     os.makedirs(RUNS_DIR, exist_ok=True)
     answer_cache_path = os.path.join(RUNS_DIR, "generator_answer_cache.json")
     judge_cache_path = os.path.join(RUNS_DIR, "generator_judge_cache.json")
-    answer_cache: dict[str, Any] = _load_cache(answer_cache_path)
+    answer_cache: dict[str, Any] = {} if no_answer_cache else _load_cache(answer_cache_path)
 
     # --- Dataset ----------------------------------------------------------
     all_examples = load_dataset(dataset_path)
@@ -2290,6 +2305,11 @@ Examples
         help="Skip all judge calls; generate answers (via local Ollama), update answer cache, and compute deterministic metrics only",
     )
     parser.add_argument(
+        "--no-answer-cache",
+        action="store_true",
+        help="Bypass generator_answer_cache.json so answers are freshly regenerated",
+    )
+    parser.add_argument(
         "--metrics",
         nargs="+",
         default=None,
@@ -2310,4 +2330,5 @@ Examples
         judge_concurrency=args.judge_concurrency,
         skip_judge=args.skip_judge,
         metrics_list=args.metrics,
+        no_answer_cache=args.no_answer_cache,
     )

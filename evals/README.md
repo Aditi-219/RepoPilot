@@ -86,3 +86,47 @@ backend\.venv\Scripts\python.exe evals/scripts/run_application_generate.py --dry
 backend\.venv\Scripts\python.exe evals/scripts/run_application_generate.py --limit 3
 backend\.venv\Scripts\python.exe evals/scripts/run_application_generate.py
 ```
+
+---
+
+## Regression Evals (`evals/regression/`)
+
+The regression suite compares a candidate run against a frozen baseline on `evals/data/golden_v2.jsonl` (LF-normalized SHA-256 `d9c88142...`), checks per-question flips and noise thresholds, and returns `PASS`, `FAIL`, or `NEEDS REVIEW`.
+
+### 1. How to Run
+- **Local FAST tier (0 LLM quota, requires local PostgreSQL):**
+  ```bash
+  make regress
+  # or directly:
+  backend/.venv/Scripts/python.exe evals/regression/run_suite.py --tier fast --compare evals/regression/baselines/fast.json
+  ```
+- **Local FAST-LOCAL tier (Ollama temp 0 / seed 42, no judge):**
+  ```bash
+  make regress-local
+  ```
+- **FULL tier (judge-based; respect 500 req/day Gemini quota):**
+  ```bash
+  backend/.venv/Scripts/python.exe evals/regression/run_suite.py --tier full --suite generator
+  backend/.venv/Scripts/python.exe evals/regression/run_suite.py --tier full --suite triad
+  backend/.venv/Scripts/python.exe evals/regression/run_suite.py --tier full --suite application
+  ```
+- **DB-free CI checks (runs automatically on every PR):**
+  ```bash
+  make regress-test
+  ```
+
+### 2. How to Read the Report
+`compare.py` prints a metric delta table, per-question `PASS -> FAIL` / `FAIL -> PASS` flips, and a final verdict:
+- **`PASS`** (exit `0`): All deterministic metrics are unchanged or improved, and all noisy metrics are within `max(2*std, 1/n, 0.02)`.
+- **`NEEDS REVIEW`** (exit `2`): Mixed improvements and regressions, a single pass-rate question flip (`1` flip), advisory latency regression (`p50`/`p95`), or Level 3 quality regression while generation noise is unmeasured.
+- **`FAIL`** (exit `1`): Deterministic regression (`delta != 0`), judge regression beyond noise, `>=2` pass-rate flips, hard-floor breach, a **new** safety failing case ID (outside `safety_known_issues`), or incompatible metadata (`golden_sha256_lf`, `judge_model`, `generator_model`, `-latest` alias, or model-fallback contamination).
+
+### 3. When to Promote a Baseline
+Promotion is **never automatic**. Promote a new baseline only after an intentional improvement or deliberate dataset migration (`golden_v3`):
+```bash
+backend/.venv/Scripts/python.exe evals/regression/promote.py \
+  --candidate evals/regression/runs/<run>.json \
+  --baseline evals/regression/baselines/<tier>.json \
+  --reason "Describe what changed and why this is the new baseline" \
+  --confirm
+```

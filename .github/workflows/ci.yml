@@ -62,6 +62,31 @@ jobs:
         run: pytest --tb=short -q
 
   # ---------------------------------------------------------------------------
+  # Evals: DB-free regression unit tests & baseline metadata lint
+  # ---------------------------------------------------------------------------
+  evals-ci:
+    name: Evals (DB-free unit tests + baseline lint)
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install dependencies
+        run: |
+          pip install -r backend/requirements.txt
+          pip install pytest
+
+      - name: Run regression compare & baseline metadata lint tests
+        run: pytest evals/tests/test_regression_compare.py evals/tests/test_eval_metrics.py --tb=short -q
+
+  # ---------------------------------------------------------------------------
   # Frontend: lint + Vite production build
   # ---------------------------------------------------------------------------
   frontend:

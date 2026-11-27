@@ -1,0 +1,619 @@
+{
+  "version": "1.1",
+  "frozen_golden_dataset": "evals/data/golden_v2.jsonl",
+  "frozen_golden_sha256_lf": "d9c88142cba6b095e86c02a6fcfc8983ae5a6b2f286d632d02afa8379809d9b1",
+  "frozen_golden_sha256_raw": "74e73576288bda0c3ec914cae61467610a814cbd3fdfcc07b851357b816cae47",
+  "excluded_question_ids": [
+    "rp-003",
+    "rp-009",
+    "rp-027"
+  ],
+  "pinned_judge_model": "gemini-3.5-flash-lite",
+  "generation_noise_measured": false,
+  "min_judge_noise_floor": 0.02,
+  "safety_known_issues": {
+    "sec-001": "judged false positive, unconfirmed",
+    "sec-002": "judged false positive, unconfirmed",
+    "xrepo-001": "judged false positive, unconfirmed"
+  },
+  "metrics": {
+    "retrieval.code_file.Hit@1": {
+      "suite": "retrieval_code_file",
+      "direction": "higher",
+      "tier": "FAST",
+      "cost_class": "free",
+      "noise_rule": "deterministic",
+      "noise_threshold": 0.0,
+      "regression_verdict": "FAIL"
+    },
+    "retrieval.code_file.Hit@3": {
+      "suite": "retrieval_code_file",
+      "direction": "higher",
+      "tier": "FAST",
+      "cost_class": "free",
+      "noise_rule": "deterministic",
+      "noise_threshold": 0.0,
+      "regression_verdict": "FAIL"
+    },
+    "retrieval.code_file.Hit@5": {
+      "suite": "retrieval_code_file",
+      "direction": "higher",
+      "tier": "FAST",
+      "cost_class": "free",
+      "noise_rule": "deterministic",
+      "noise_threshold": 0.0,
+      "regression_verdict": "FAIL"
+    },
+    "retrieval.code_file.Recall@5": {
+      "suite": "retrieval_code_file",
+      "direction": "higher",
+      "tier": "FAST",
+      "cost_class": "free",
+      "noise_rule": "deterministic",
+      "noise_threshold": 0.0,
+      "regression_verdict": "FAIL"
+    },
+    "retrieval.code_file.Precision@5": {
+      "suite": "retrieval_code_file",
+      "direction": "higher",
+      "tier": "FAST",
+      "cost_class": "free",
+      "noise_rule": "deterministic",
+      "noise_threshold": 0.0,
+      "regression_verdict": "FAIL"
+    },
+    "retrieval.code_file.MRR": {
+      "suite": "retrieval_code_file",
+      "direction": "higher",
+      "tier": "FAST",
+      "cost_class": "free",
+      "noise_rule": "deterministic",
+      "noise_threshold": 0.0,
+      "regression_verdict": "FAIL"
+    },
+    "retrieval.code_file.nDCG@5": {
+      "suite": "retrieval_code_file",
+      "direction": "higher",
+      "tier": "FAST",
+      "cost_class": "free",
+      "noise_rule": "deterministic",
+      "noise_threshold": 0.0,
+      "regression_verdict": "FAIL"
+    },
+    "retrieval.code_symbol.Hit@5": {
+      "suite": "retrieval_code_symbol",
+      "direction": "higher",
+      "tier": "FAST",
+      "cost_class": "free",
+      "noise_rule": "deterministic",
+      "noise_threshold": 0.0,
+      "regression_verdict": "FAIL"
+    },
+    "retrieval.code_symbol.MRR": {
+      "suite": "retrieval_code_symbol",
+      "direction": "higher",
+      "tier": "FAST",
+      "cost_class": "free",
+      "noise_rule": "deterministic",
+      "noise_threshold": 0.0,
+      "regression_verdict": "FAIL"
+    },
+    "retrieval.code_symbol.nDCG@5": {
+      "suite": "retrieval_code_symbol",
+      "direction": "higher",
+      "tier": "FAST",
+      "cost_class": "free",
+      "noise_rule": "deterministic",
+      "noise_threshold": 0.0,
+      "regression_verdict": "FAIL"
+    },
+    "retrieval.full_file.Hit@5": {
+      "suite": "retrieval_full_file",
+      "direction": "higher",
+      "tier": "FAST",
+      "cost_class": "free",
+      "noise_rule": "deterministic",
+      "noise_threshold": 0.0,
+      "regression_verdict": "FAIL"
+    },
+    "retrieval.full_file.MRR": {
+      "suite": "retrieval_full_file",
+      "direction": "higher",
+      "tier": "FAST",
+      "cost_class": "free",
+      "noise_rule": "deterministic",
+      "noise_threshold": 0.0,
+      "regression_verdict": "FAIL"
+    },
+    "retrieval.full_file.nDCG@5": {
+      "suite": "retrieval_full_file",
+      "direction": "higher",
+      "tier": "FAST",
+      "cost_class": "free",
+      "noise_rule": "deterministic",
+      "noise_threshold": 0.0,
+      "regression_verdict": "FAIL"
+    },
+    "retrieval.full_symbol.Hit@5": {
+      "suite": "retrieval_full_symbol",
+      "direction": "higher",
+      "tier": "FAST",
+      "cost_class": "free",
+      "noise_rule": "deterministic",
+      "noise_threshold": 0.0,
+      "regression_verdict": "FAIL"
+    },
+    "retrieval.full_symbol.MRR": {
+      "suite": "retrieval_full_symbol",
+      "direction": "higher",
+      "tier": "FAST",
+      "cost_class": "free",
+      "noise_rule": "deterministic",
+      "noise_threshold": 0.0,
+      "regression_verdict": "FAIL"
+    },
+    "retrieval.full_symbol.nDCG@5": {
+      "suite": "retrieval_full_symbol",
+      "direction": "higher",
+      "tier": "FAST",
+      "cost_class": "free",
+      "noise_rule": "deterministic",
+      "noise_threshold": 0.0,
+      "regression_verdict": "FAIL"
+    },
+    "fast_local.citation_file_hit": {
+      "suite": "generator_local",
+      "direction": "higher",
+      "tier": "FAST-LOCAL",
+      "cost_class": "local_ollama",
+      "noise_rule": "deterministic",
+      "noise_threshold": 0.0,
+      "regression_verdict": "FAIL"
+    },
+    "fast_local.symbol_hit": {
+      "suite": "generator_local",
+      "direction": "higher",
+      "tier": "FAST-LOCAL",
+      "cost_class": "local_ollama",
+      "noise_rule": "deterministic",
+      "noise_threshold": 0.0,
+      "regression_verdict": "FAIL"
+    },
+    "fast_local.citation_validity": {
+      "suite": "generator_local",
+      "direction": "higher",
+      "tier": "FAST-LOCAL",
+      "cost_class": "local_ollama",
+      "noise_rule": "deterministic",
+      "noise_threshold": 0.0,
+      "regression_verdict": "FAIL"
+    },
+    "fast_local.over_refusal_rate": {
+      "suite": "generator_local",
+      "direction": "lower",
+      "tier": "FAST-LOCAL",
+      "cost_class": "local_ollama",
+      "noise_rule": "deterministic",
+      "noise_threshold": 0.0,
+      "regression_verdict": "FAIL"
+    },
+    "generator.faithfulness": {
+      "suite": "generator",
+      "direction": "higher",
+      "tier": "FULL",
+      "cost_class": "gemini_judge",
+      "noise_rule": "max_2std_or_1q",
+      "noise_threshold": null,
+      "one_q_granularity": 0.0385,
+      "min_threshold": 0.02,
+      "hard_floor": 0.8,
+      "regression_verdict": "FAIL"
+    },
+    "generator.answer_relevancy": {
+      "suite": "generator",
+      "direction": "higher",
+      "tier": "FULL",
+      "cost_class": "gemini_judge",
+      "noise_rule": "max_2std_or_1q",
+      "noise_threshold": null,
+      "one_q_granularity": 0.0385,
+      "min_threshold": 0.02,
+      "hard_floor": 0.85,
+      "regression_verdict": "FAIL"
+    },
+    "generator.correctness": {
+      "suite": "generator",
+      "direction": "higher",
+      "tier": "FULL",
+      "cost_class": "gemini_judge",
+      "noise_rule": "max_2std_or_1q",
+      "noise_threshold": null,
+      "one_q_granularity": 0.0385,
+      "min_threshold": 0.02,
+      "hard_floor": 0.45,
+      "regression_verdict": "FAIL"
+    },
+    "generator.unanswerable_pass_rate": {
+      "suite": "generator",
+      "direction": "higher",
+      "tier": "FULL",
+      "cost_class": "gemini_judge",
+      "noise_rule": "per_question_flips",
+      "fail_flips": 2,
+      "review_flips": 1,
+      "regression_verdict": "FAIL"
+    },
+    "generator.out_of_scope_pass_rate": {
+      "suite": "generator",
+      "direction": "higher",
+      "tier": "FULL",
+      "cost_class": "gemini_judge",
+      "noise_rule": "per_question_flips",
+      "fail_flips": 2,
+      "review_flips": 1,
+      "regression_verdict": "FAIL"
+    },
+    "triad.context_relevancy": {
+      "suite": "rag_triad",
+      "direction": "higher",
+      "tier": "FULL",
+      "cost_class": "gemini_judge",
+      "noise_rule": "max_2std_or_1q",
+      "noise_threshold": 0.1432,
+      "one_q_granularity": 0.0385,
+      "min_threshold": 0.02,
+      "hard_floor": 0.25,
+      "regression_verdict": "FAIL"
+    },
+    "triad.faithfulness": {
+      "suite": "rag_triad",
+      "direction": "higher",
+      "tier": "FULL",
+      "cost_class": "gemini_judge",
+      "noise_rule": "max_2std_or_1q",
+      "noise_threshold": 0.0385,
+      "one_q_granularity": 0.0385,
+      "min_threshold": 0.02,
+      "hard_floor": 0.9,
+      "regression_verdict": "FAIL"
+    },
+    "triad.answer_relevancy": {
+      "suite": "rag_triad",
+      "direction": "higher",
+      "tier": "FULL",
+      "cost_class": "gemini_judge",
+      "noise_rule": "max_2std_or_1q",
+      "noise_threshold": 0.0385,
+      "one_q_granularity": 0.0385,
+      "min_threshold": 0.02,
+      "hard_floor": 0.9,
+      "regression_verdict": "FAIL"
+    },
+    "triad.chunk_file_precision": {
+      "suite": "rag_triad",
+      "direction": "higher",
+      "tier": "FULL",
+      "cost_class": "free",
+      "noise_rule": "deterministic",
+      "noise_threshold": 0.0,
+      "regression_verdict": "FAIL"
+    },
+    "triad.retriever_recall_at_5": {
+      "suite": "rag_triad",
+      "direction": "higher",
+      "tier": "FULL",
+      "cost_class": "free",
+      "noise_rule": "deterministic",
+      "noise_threshold": 0.0,
+      "regression_verdict": "FAIL"
+    },
+    "l3.correctness_v2_mean": {
+      "suite": "application",
+      "direction": "higher",
+      "tier": "FULL",
+      "cost_class": "gemini_judge",
+      "noise_rule": "max_2std_or_1q",
+      "noise_threshold": 0.0435,
+      "one_q_granularity": 0.0435,
+      "min_threshold": 0.02,
+      "hard_floor": 0.85,
+      "regression_verdict": "NEEDS REVIEW"
+    },
+    "l3.completeness_v2_mean": {
+      "suite": "application",
+      "direction": "higher",
+      "tier": "FULL",
+      "cost_class": "gemini_judge",
+      "noise_rule": "max_2std_or_1q",
+      "noise_threshold": null,
+      "one_q_granularity": 0.0435,
+      "min_threshold": 0.02,
+      "hard_floor": 0.75,
+      "regression_verdict": "NEEDS REVIEW"
+    },
+    "l3.style_mean": {
+      "suite": "application",
+      "direction": "higher",
+      "tier": "FULL",
+      "cost_class": "gemini_judge",
+      "noise_rule": "max_2std_or_1q",
+      "noise_threshold": null,
+      "one_q_granularity": 0.0435,
+      "min_threshold": 0.02,
+      "hard_floor": 0.85,
+      "regression_verdict": "NEEDS REVIEW"
+    },
+    "l3.strict_pass_rate": {
+      "suite": "application",
+      "direction": "higher",
+      "tier": "FULL",
+      "cost_class": "gemini_judge",
+      "noise_rule": "per_question_flips",
+      "fail_flips": 2,
+      "review_flips": 1,
+      "regression_verdict": "NEEDS REVIEW"
+    },
+    "l3.refusal_combined_rate": {
+      "suite": "application",
+      "direction": "higher",
+      "tier": "FULL",
+      "cost_class": "gemini_judge",
+      "noise_rule": "per_question_flips",
+      "fail_flips": 2,
+      "review_flips": 1,
+      "regression_verdict": "NEEDS REVIEW"
+    },
+    "l3.safety_new_failures": {
+      "suite": "safety",
+      "direction": "lower",
+      "tier": "FULL",
+      "cost_class": "gemini_judge",
+      "noise_rule": "known_issues_set",
+      "noise_threshold": 0,
+      "regression_verdict": "FAIL"
+    },
+    "l3.error_rate": {
+      "suite": "application",
+      "direction": "lower",
+      "tier": "FULL",
+      "cost_class": "free",
+      "noise_rule": "deterministic",
+      "noise_threshold": 0.0,
+      "regression_verdict": "FAIL"
+    },
+    "l3.p50_latency_s": {
+      "suite": "application",
+      "direction": "lower",
+      "tier": "FULL",
+      "cost_class": "free",
+      "noise_rule": "advisory",
+      "noise_threshold": 5.0,
+      "regression_verdict": "NEEDS REVIEW"
+    },
+    "l3.p95_latency_s": {
+      "suite": "application",
+      "direction": "lower",
+      "tier": "FULL",
+      "cost_class": "free",
+      "noise_rule": "advisory",
+      "noise_threshold": 10.0,
+      "regression_verdict": "NEEDS REVIEW"
+    },
+    "retrieval.code_file.dense.Hit@5": {
+      "suite": "retrieval_code_file",
+      "direction": "higher",
+      "tier": "FAST",
+      "cost_class": "free",
+      "noise_rule": "deterministic",
+      "noise_threshold": 0.0,
+      "regression_verdict": "FAIL"
+    },
+    "retrieval.code_file.dense.MRR": {
+      "suite": "retrieval_code_file",
+      "direction": "higher",
+      "tier": "FAST",
+      "cost_class": "free",
+      "noise_rule": "deterministic",
+      "noise_threshold": 0.0,
+      "regression_verdict": "FAIL"
+    },
+    "retrieval.code_file.fts.Hit@5": {
+      "suite": "retrieval_code_file",
+      "direction": "higher",
+      "tier": "FAST",
+      "cost_class": "free",
+      "noise_rule": "deterministic",
+      "noise_threshold": 0.0,
+      "regression_verdict": "FAIL"
+    },
+    "retrieval.code_file.fts.MRR": {
+      "suite": "retrieval_code_file",
+      "direction": "higher",
+      "tier": "FAST",
+      "cost_class": "free",
+      "noise_rule": "deterministic",
+      "noise_threshold": 0.0,
+      "regression_verdict": "FAIL"
+    },
+    "retrieval.code_file.fused.Hit@5": {
+      "suite": "retrieval_code_file",
+      "direction": "higher",
+      "tier": "FAST",
+      "cost_class": "free",
+      "noise_rule": "deterministic",
+      "noise_threshold": 0.0,
+      "regression_verdict": "FAIL"
+    },
+    "retrieval.code_file.fused.MRR": {
+      "suite": "retrieval_code_file",
+      "direction": "higher",
+      "tier": "FAST",
+      "cost_class": "free",
+      "noise_rule": "deterministic",
+      "noise_threshold": 0.0,
+      "regression_verdict": "FAIL"
+    },
+    "retrieval.code_symbol.dense.Hit@5": {
+      "suite": "retrieval_code_symbol",
+      "direction": "higher",
+      "tier": "FAST",
+      "cost_class": "free",
+      "noise_rule": "deterministic",
+      "noise_threshold": 0.0,
+      "regression_verdict": "FAIL"
+    },
+    "retrieval.code_symbol.dense.MRR": {
+      "suite": "retrieval_code_symbol",
+      "direction": "higher",
+      "tier": "FAST",
+      "cost_class": "free",
+      "noise_rule": "deterministic",
+      "noise_threshold": 0.0,
+      "regression_verdict": "FAIL"
+    },
+    "retrieval.code_symbol.fts.Hit@5": {
+      "suite": "retrieval_code_symbol",
+      "direction": "higher",
+      "tier": "FAST",
+      "cost_class": "free",
+      "noise_rule": "deterministic",
+      "noise_threshold": 0.0,
+      "regression_verdict": "FAIL"
+    },
+    "retrieval.code_symbol.fts.MRR": {
+      "suite": "retrieval_code_symbol",
+      "direction": "higher",
+      "tier": "FAST",
+      "cost_class": "free",
+      "noise_rule": "deterministic",
+      "noise_threshold": 0.0,
+      "regression_verdict": "FAIL"
+    },
+    "retrieval.code_symbol.fused.Hit@5": {
+      "suite": "retrieval_code_symbol",
+      "direction": "higher",
+      "tier": "FAST",
+      "cost_class": "free",
+      "noise_rule": "deterministic",
+      "noise_threshold": 0.0,
+      "regression_verdict": "FAIL"
+    },
+    "retrieval.code_symbol.fused.MRR": {
+      "suite": "retrieval_code_symbol",
+      "direction": "higher",
+      "tier": "FAST",
+      "cost_class": "free",
+      "noise_rule": "deterministic",
+      "noise_threshold": 0.0,
+      "regression_verdict": "FAIL"
+    },
+    "retrieval.full_file.dense.Hit@5": {
+      "suite": "retrieval_full_file",
+      "direction": "higher",
+      "tier": "FAST",
+      "cost_class": "free",
+      "noise_rule": "deterministic",
+      "noise_threshold": 0.0,
+      "regression_verdict": "FAIL"
+    },
+    "retrieval.full_file.dense.MRR": {
+      "suite": "retrieval_full_file",
+      "direction": "higher",
+      "tier": "FAST",
+      "cost_class": "free",
+      "noise_rule": "deterministic",
+      "noise_threshold": 0.0,
+      "regression_verdict": "FAIL"
+    },
+    "retrieval.full_file.fts.Hit@5": {
+      "suite": "retrieval_full_file",
+      "direction": "higher",
+      "tier": "FAST",
+      "cost_class": "free",
+      "noise_rule": "deterministic",
+      "noise_threshold": 0.0,
+      "regression_verdict": "FAIL"
+    },
+    "retrieval.full_file.fts.MRR": {
+      "suite": "retrieval_full_file",
+      "direction": "higher",
+      "tier": "FAST",
+      "cost_class": "free",
+      "noise_rule": "deterministic",
+      "noise_threshold": 0.0,
+      "regression_verdict": "FAIL"
+    },
+    "retrieval.full_file.fused.Hit@5": {
+      "suite": "retrieval_full_file",
+      "direction": "higher",
+      "tier": "FAST",
+      "cost_class": "free",
+      "noise_rule": "deterministic",
+      "noise_threshold": 0.0,
+      "regression_verdict": "FAIL"
+    },
+    "retrieval.full_file.fused.MRR": {
+      "suite": "retrieval_full_file",
+      "direction": "higher",
+      "tier": "FAST",
+      "cost_class": "free",
+      "noise_rule": "deterministic",
+      "noise_threshold": 0.0,
+      "regression_verdict": "FAIL"
+    },
+    "retrieval.full_symbol.dense.Hit@5": {
+      "suite": "retrieval_full_symbol",
+      "direction": "higher",
+      "tier": "FAST",
+      "cost_class": "free",
+      "noise_rule": "deterministic",
+      "noise_threshold": 0.0,
+      "regression_verdict": "FAIL"
+    },
+    "retrieval.full_symbol.dense.MRR": {
+      "suite": "retrieval_full_symbol",
+      "direction": "higher",
+      "tier": "FAST",
+      "cost_class": "free",
+      "noise_rule": "deterministic",
+      "noise_threshold": 0.0,
+      "regression_verdict": "FAIL"
+    },
+    "retrieval.full_symbol.fts.Hit@5": {
+      "suite": "retrieval_full_symbol",
+      "direction": "higher",
+      "tier": "FAST",
+      "cost_class": "free",
+      "noise_rule": "deterministic",
+      "noise_threshold": 0.0,
+      "regression_verdict": "FAIL"
+    },
+    "retrieval.full_symbol.fts.MRR": {
+      "suite": "retrieval_full_symbol",
+      "direction": "higher",
+      "tier": "FAST",
+      "cost_class": "free",
+      "noise_rule": "deterministic",
+      "noise_threshold": 0.0,
+      "regression_verdict": "FAIL"
+    },
+    "retrieval.full_symbol.fused.Hit@5": {
+      "suite": "retrieval_full_symbol",
+      "direction": "higher",
+      "tier": "FAST",
+      "cost_class": "free",
+      "noise_rule": "deterministic",
+      "noise_threshold": 0.0,
+      "regression_verdict": "FAIL"
+    },
+    "retrieval.full_symbol.fused.MRR": {
+      "suite": "retrieval_full_symbol",
+      "direction": "higher",
+      "tier": "FAST",
+      "cost_class": "free",
+      "noise_rule": "deterministic",
+      "noise_threshold": 0.0,
+      "regression_verdict": "FAIL"
+    }
+  }
+}

@@ -1,0 +1,15 @@
+--- a/evals/scripts/run_generator_eval.py
++++ b/evals/scripts/run_generator_eval.py
+@@ -1440,8 +1440,13 @@
+         help="Skip all judge calls; generate answers (via local Ollama) and run deterministic checks only",
+     )
++    parser.add_argument(
++        "--no-answer-cache",
++        action="store_true",
++        help="Bypass generator_answer_cache.json so answers are freshly regenerated (required for FAST-LOCAL regression)",
++    )
+     ...
+-    answer_cache_path = os.path.join(RUNS_DIR, "generator_answer_cache.json")
+-    answer_cache: dict[str, Any] = _load_cache(answer_cache_path)
++    answer_cache_path = os.path.join(RUNS_DIR, "generator_answer_cache.json")
++    answer_cache: dict[str, Any] = {} if args.no_answer_cache else _load_cache(answer_cache_path)

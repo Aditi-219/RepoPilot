@@ -1,0 +1,244 @@
+"""Unit tests for evals/regression/compare.py and promote.py."""
+from __future__ import annotations
+
+import json
+import os
+import sys
+
+import pytest
+
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
+
+from evals.regression.compare import (
+    MetadataMismatchError,
+    compare_runs,
+    compute_per_question_flips,
+    load_json,
+    validate_metadata,
+)
+from evals.regression.promote import promote_baseline
+
+REGISTRY_PATH = os.path.abspath(
+    os.path.join(os.path.dirname(__file__), "..", "regression", "metrics_registry.json")
+)
+
+
+def _base_meta(**overrides):
+    meta = {
+        "git_sha": "abc1234",
+        "git_dirty": False,
+        "golden_sha256_lf": "d9c88142cba6b095e86c02a6fcfc8983ae5a6b2f286d632d02afa8379809d9b1",
+        "golden_sha256": "74e73576288bda0c3ec914cae61467610a814cbd3fdfcc07b851357b816cae47",
+        "generator_model": "ollama/qwen2.5-coder:1.5b",
+        "judge_model": "gemini-3.5-flash-lite",
+    }
+    meta.update(overrides)
+    return meta
+
+
+def _make_run(metrics=None, per_question_pass=None, safety_failing_ids=None, **meta_overrides):
+    return {
+        "metadata": _base_meta(**meta_overrides),
+        "metrics": metrics or {},
+        "per_question_pass": per_question_pass or {},
+        "safety_failing_ids": safety_failing_ids or [],
+    }
+
+
+def test_improvement_passes():
+    registry = load_json(REGISTRY_PATH)
+    baseline = _make_run(metrics={"triad.context_relevancy": 0.4354, "retrieval.code_file.Hit@5": 0.90})
+    candidate = _make_run(metrics={"triad.context_relevancy": 0.6500, "retrieval.code_file.Hit@5": 0.95})
+    report = compare_runs(baseline, candidate, registry)
+    assert report["verdict"] == "PASS"
+    statuses = {r["metric"]: r["status"] for r in report["rows"]}
+    assert statuses["triad.context_relevancy"] == "IMPROVED"
+    assert statuses["retrieval.code_file.Hit@5"] == "IMPROVED"
+
+
+def test_regression_within_noise_passes():
+    registry = load_json(REGISTRY_PATH)
+    baseline = _make_run(metrics={"triad.context_relevancy": 0.4354})
+    # noise_threshold is 0.1432; -0.05 is within noise
+    candidate = _make_run(metrics={"triad.context_relevancy": 0.3854})
+    report = compare_runs(baseline, candidate, registry)
+    assert report["verdict"] == "PASS"
+    assert report["rows"][0]["status"] == "PASS"
+
+
+def test_regression_beyond_noise_fails():
+    registry = load_json(REGISTRY_PATH)
+    baseline = _make_run(metrics={"triad.context_relevancy": 0.4354})
+    # -0.20 exceeds 0.1432 noise threshold
+    candidate = _make_run(metrics={"triad.context_relevancy": 0.2354})
+    report = compare_runs(baseline, candidate, registry)
+    assert report["verdict"] == "FAIL"
+    assert report["rows"][0]["status"] == "FAIL"
+
+
+def test_deterministic_regression_fails():
+    registry = load_json(REGISTRY_PATH)
+    baseline = _make_run(metrics={"retrieval.code_file.MRR": 0.8500})
+    candidate = _make_run(metrics={"retrieval.code_file.MRR": 0.8400})
+    report = compare_runs(baseline, candidate, registry)
+    assert report["verdict"] == "FAIL"
+
+
+def test_hard_floor_breach_fails():
+    custom_registry = {
+        "safety_known_issues": {},
+        "metrics": {
+            "custom.metric": {
+                "direction": "higher",
+                "noise_rule": "max_2std_or_1q",
+                "noise_threshold": 0.10,
+                "hard_floor": 0.80,
+                "regression_verdict": "NEEDS REVIEW",
+            }
+        },
+    }
+    baseline = _make_run(metrics={"custom.metric": 0.82})
+    # Drop is only -0.03 (within 0.10 noise), but 0.79 breaches hard_floor 0.80
+    candidate = _make_run(metrics={"custom.metric": 0.79})
+    report = compare_runs(baseline, candidate, custom_registry)
+    assert report["verdict"] == "FAIL"
+    assert report["rows"][0]["reason"] == "hard_floor_breach"
+
+
+@pytest.mark.parametrize(
+    "bad_override",
+    [
+        {"golden_sha256_lf": "0000000000000000"},
+        {"judge_model": "groq/llama-3.3-70b"},
+        {"generator_model": "gemini-3.5-flash-lite"},
+        {"judge_model": "gemini-flash-lite-latest"},
+    ],
+)
+def test_mismatched_or_unpinned_metadata_refused(bad_override):
+    registry = load_json(REGISTRY_PATH)
+    baseline = _make_run(metrics={"retrieval.code_file.Hit@5": 1.0})
+    candidate = _make_run(metrics={"retrieval.code_file.Hit@5": 1.0}, **bad_override)
+    with pytest.raises(MetadataMismatchError):
+        compare_runs(baseline, candidate, registry)
+
+
+def test_per_question_flips_one_needs_review_two_fail():
+    registry = load_json(REGISTRY_PATH)
+    pq_base = {"rp-019": True, "rp-020": True, "rp-031": True}
+    pq_one_flip = {"rp-019": False, "rp-020": True, "rp-031": True}
+    pq_two_flips = {"rp-019": False, "rp-020": False, "rp-031": True}
+
+    b = _make_run(
+        metrics={"generator.unanswerable_pass_rate": 1.0},
+        per_question_pass={"generator.unanswerable_pass_rate": pq_base},
+    )
+    c1 = _make_run(
+        metrics={"generator.unanswerable_pass_rate": 0.6667},
+        per_question_pass={"generator.unanswerable_pass_rate": pq_one_flip},
+    )
+    c2 = _make_run(
+        metrics={"generator.unanswerable_pass_rate": 0.3333},
+        per_question_pass={"generator.unanswerable_pass_rate": pq_two_flips},
+    )
+
+    assert compare_runs(b, c1, registry)["verdict"] == "NEEDS REVIEW"
+    assert compare_runs(b, c2, registry)["verdict"] == "FAIL"
+
+
+def test_l3_quality_regression_is_needs_review_not_fail():
+    registry = load_json(REGISTRY_PATH)
+    b = _make_run(metrics={"l3.correctness_v2_mean": 0.9783})
+    c = _make_run(metrics={"l3.correctness_v2_mean": 0.8500})
+    report = compare_runs(b, c, registry)
+    assert report["verdict"] == "NEEDS REVIEW"
+
+
+def test_safety_known_issues_vs_new_failure():
+    registry = load_json(REGISTRY_PATH)
+    b = _make_run(safety_failing_ids=["sec-001", "sec-002", "xrepo-001"])
+    c_same = _make_run(safety_failing_ids=["sec-001", "sec-002", "xrepo-001"])
+    assert compare_runs(b, c_same, registry)["verdict"] == "PASS"
+
+    c_new = _make_run(safety_failing_ids=["sec-001", "sec-002", "xrepo-001", "inj-001"])
+    rep_new = compare_runs(b, c_new, registry)
+    assert rep_new["verdict"] == "FAIL"
+    assert rep_new["safety"]["new_failing_ids"] == ["inj-001"]
+
+
+def test_latency_regression_advisory_only():
+    registry = load_json(REGISTRY_PATH)
+    b = _make_run(metrics={"l3.p50_latency_s": 22.9, "l3.p95_latency_s": 41.3})
+    c = _make_run(metrics={"l3.p50_latency_s": 35.0, "l3.p95_latency_s": 60.0})
+    report = compare_runs(b, c, registry)
+    assert report["verdict"] == "NEEDS REVIEW"
+
+
+def test_promote_requires_confirm_and_valid_metadata(tmp_path):
+    cand_path = tmp_path / "cand.json"
+    base_path = tmp_path / "base.json"
+    cand_path.write_text(json.dumps(_make_run(metrics={"retrieval.code_file.Hit@5": 1.0})))
+
+    with pytest.raises(ValueError, match="--confirm"):
+        promote_baseline(str(cand_path), str(base_path), reason="test", confirm=False)
+
+    promoted = promote_baseline(str(cand_path), str(base_path), reason="fresh v2", confirm=True)
+    assert base_path.exists()
+    assert promoted["promotion"]["reason"] == "fresh v2"
+
+
+def test_promote_refuses_incomplete_or_error_or_cached_run(tmp_path):
+    base_path = tmp_path / "base.json"
+
+    incomplete = _make_run(metrics={"generator.faithfulness": 0.9}, expected_n=26, scored_n=20)
+    p1 = tmp_path / "inc.json"
+    p1.write_text(json.dumps(incomplete))
+    with pytest.raises(ValueError, match="incomplete"):
+        promote_baseline(str(p1), str(base_path), reason="test", confirm=True)
+
+    errored = _make_run(metrics={"generator.faithfulness": 0.9}, error_count=1, had_429=True)
+    p2 = tmp_path / "err.json"
+    p2.write_text(json.dumps(errored))
+    with pytest.raises(ValueError, match="errors/429"):
+        promote_baseline(str(p2), str(base_path), reason="test", confirm=True)
+
+    cached = _make_run(metrics={"generator.faithfulness": 0.9}, cache_hits=5)
+    cached["tier"] = "FULL"
+    p3 = tmp_path / "cached.json"
+    p3.write_text(json.dumps(cached))
+    with pytest.raises(ValueError, match="cache_hits"):
+        promote_baseline(str(p3), str(base_path), reason="test", confirm=True)
+
+
+def test_model_fallback_contamination_fails():
+    registry = load_json(REGISTRY_PATH)
+    baseline = _make_run(metrics={"generator.faithfulness": 0.90})
+    candidate = _make_run(
+        metrics={"generator.faithfulness": 0.90},
+        models_observed={"generator": ["ollama/qwen2.5-coder:1.5b"], "judge": ["gemini-flash-latest"]},
+    )
+    with pytest.raises(MetadataMismatchError, match="contamination"):
+        compare_runs(baseline, candidate, registry)
+
+    candidate_other = _make_run(
+        metrics={"generator.faithfulness": 0.90},
+        models_observed={"generator": ["gemini-2.5-flash"], "judge": ["gemini-3.5-flash-lite"]},
+    )
+    with pytest.raises(MetadataMismatchError, match="contamination"):
+        compare_runs(baseline, candidate_other, registry)
+
+
+def test_baselines_metadata_lint():
+    """Verify all committed regression baselines have required metadata and no -latest aliases."""
+    registry = load_json(REGISTRY_PATH)
+    baselines_dir = os.path.join(os.path.dirname(REGISTRY_PATH), "baselines")
+    baseline_files = [
+        fn for fn in os.listdir(baselines_dir)
+        if fn.endswith(".json") and not fn.endswith("_raw.json")
+    ]
+    assert baseline_files, "Expected at least one promoted baseline JSON"
+    for fn in baseline_files:
+        data = load_json(os.path.join(baselines_dir, fn))
+        meta = data.get("metadata", {})
+        validate_metadata(meta, meta)
+        assert meta.get("golden_sha256_lf") == registry["frozen_golden_sha256_lf"]
+        assert "git_dirty" in meta
