@@ -215,7 +215,7 @@ def run_fast_local_tier(python_exe: str, golden_path: str) -> dict[str, Any]:
             "--no-answer-cache",
             "--dataset", golden_path,
             "--output", out_path,
-        ], extra_env={"EVAL_DISABLE_MODEL_FALLBACK": "1"})
+        ], extra_env={"EVAL_DISABLE_MODEL_FALLBACK": "1", "GENERATOR_CHAIN": "ollama"})
         with open(out_path, encoding="utf-8") as f:
             raw = json.load(f)
 
@@ -256,6 +256,7 @@ def run_full_tier(
         "EVAL_MAX_GEMINI_REQUESTS": "300",
         "EVAL_JUDGE_MODEL": PINNED_JUDGE_MODEL,
         "EVAL_DISABLE_MODEL_FALLBACK": "1",
+        "GENERATOR_CHAIN": "ollama",
     }
     total_cache_hits = 0
     total_http_requests = 0
