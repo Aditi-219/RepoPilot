@@ -701,24 +701,26 @@ class RepoPilotJudgeLLM(_DeepEvalBaseLLM):  # type: ignore[misc]
     def generate(self, prompt: str, schema: Any = None) -> Any:
         """Synchronous generation: cache → LLM → parse."""
         key = self._cache_key(prompt)
-        with self._cache_lock:
-            cached_val = self._cache.get(key)
-        if cached_val is not None:
-            self.cache_hits_count += 1
-            try:
-                return self._parse_response(cached_val, schema)
-            except Exception:
-                with self._cache_lock:
-                    self._cache.pop(key, None)
+        if not self._no_judge_cache:
+            with self._cache_lock:
+                cached_val = self._cache.get(key)
+            if cached_val is not None:
+                self.cache_hits_count += 1
+                try:
+                    return self._parse_response(cached_val, schema)
+                except Exception:
+                    with self._cache_lock:
+                        self._cache.pop(key, None)
 
         last_exc: Optional[Exception] = None
         for attempt in range(self.MAX_RETRIES):
             try:
                 raw = self._call_sync_with_retry(prompt)
                 parsed = self._parse_response(raw, schema)
-                with self._cache_lock:
-                    self._cache[key] = raw
-                    _save_cache(self._cache_path, self._cache)
+                if not self._no_judge_cache:
+                    with self._cache_lock:
+                        self._cache[key] = raw
+                        _save_cache(self._cache_path, self._cache)
                 return parsed
             except Exception as exc:
                 last_exc = exc
@@ -730,24 +732,26 @@ class RepoPilotJudgeLLM(_DeepEvalBaseLLM):  # type: ignore[misc]
     async def a_generate(self, prompt: str, schema: Any = None) -> Any:
         """Asynchronous generation: cache → LLM → parse."""
         key = self._cache_key(prompt)
-        with self._cache_lock:
-            cached_val = self._cache.get(key)
-        if cached_val is not None:
-            self.cache_hits_count += 1
-            try:
-                return self._parse_response(cached_val, schema)
-            except Exception:
-                with self._cache_lock:
-                    self._cache.pop(key, None)
+        if not self._no_judge_cache:
+            with self._cache_lock:
+                cached_val = self._cache.get(key)
+            if cached_val is not None:
+                self.cache_hits_count += 1
+                try:
+                    return self._parse_response(cached_val, schema)
+                except Exception:
+                    with self._cache_lock:
+                        self._cache.pop(key, None)
 
         last_exc: Optional[Exception] = None
         for attempt in range(self.MAX_RETRIES):
             try:
                 raw = await self._call_async_with_retry(prompt)
                 parsed = self._parse_response(raw, schema)
-                with self._cache_lock:
-                    self._cache[key] = raw
-                    _save_cache(self._cache_path, self._cache)
+                if not self._no_judge_cache:
+                    with self._cache_lock:
+                        self._cache[key] = raw
+                        _save_cache(self._cache_path, self._cache)
                 return parsed
             except Exception as exc:
                 last_exc = exc
