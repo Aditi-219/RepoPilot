@@ -1,9 +1,9 @@
 {
   "tier": "FAST",
   "metadata": {
-    "timestamp": "2026-11-27T18:06:21.327470+00:00",
-    "git_sha": "5da496b0db91f099f87632969a9a59eb38041e53",
-    "git_dirty": true,
+    "timestamp": "2026-11-28T06:00:07.866816+00:00",
+    "git_sha": "646f18c83537a54d69bb9dd4cc6192ccc5755729",
+    "git_dirty": false,
     "golden_path": "evals/data/golden_v2.jsonl",
     "golden_sha256_lf": "d9c88142cba6b095e86c02a6fcfc8983ae5a6b2f286d632d02afa8379809d9b1",
     "golden_sha256": "74e73576288bda0c3ec914cae61467610a814cbd3fdfcc07b851357b816cae47",
@@ -27,7 +27,16 @@
     },
     "prompt_version": "v1",
     "seed": 42,
-    "temperature": 0.0
+    "temperature": 0.0,
+    "index_fingerprint": {
+      "chunker_config_hash": "9433b00f6d41c7c23227d709d71e7f45d62ac929238976ad21261bd9d9f00616",
+      "embedder_model": "sentence-transformers/all-MiniLM-L6-v2",
+      "code_chunks": 604,
+      "code_indexed_at": "2026-11-24T12:05:18.655654+05:30",
+      "full_chunks": 1139,
+      "full_indexed_at": "2026-11-24T12:04:22.975682+05:30",
+      "fingerprint_sha256": "e037b484fa3109eea206f200bf06fcd8a1f0cb035497a28c6780210de1613e52"
+    }
   },
   "metrics": {
     "retrieval.code_file.Hit@1": 0.7308,
@@ -207,9 +216,9 @@
   },
   "safety_failing_ids": [],
   "promotion": {
-    "promoted_at": "2026-11-27T18:06:21.981614+00:00",
-    "promoted_from": "C:\\Users\\nehad\\Project\\RepoPilot\\evals\\regression\\runs\\fast_candidate_init.json",
-    "reason": "Re-promote fast.json with per-stage retrieval metrics (dense, fts, fused)",
-    "previous_baseline_sha256": "94d51a2a6581314822e718a0ea67c052f5ef19e5017314b4a5cd5c3dbd889a50"
+    "promoted_at": "2026-11-28T06:23:18.180629+00:00",
+    "promoted_from": "C:\\Users\\nehad\\Project\\RepoPilot\\evals\\regression\\runs\\fast_fp_cand.json",
+    "reason": "add index fingerprint",
+    "previous_baseline_sha256": "af55b2a894a5720a546641b94ea9b207b43951687bb9f410be0d35803fd32e32"
   }
 }
