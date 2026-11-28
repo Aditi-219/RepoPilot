@@ -216,12 +216,13 @@ def extract_fast_local_metrics(
         qid = row.get("id")
         if not qid:
             continue
-        if "citation_file_hit" in row:
-            pq["fast_local.citation_file_hit"][qid] = bool(row["citation_file_hit"])
-        if "symbol_hit" in row:
-            pq["fast_local.symbol_hit"][qid] = bool(row["symbol_hit"])
-        if "citation_validity" in row:
-            pq["fast_local.citation_validity"][qid] = bool(row["citation_validity"])
+        scores = row.get("scores", {})
+        if "citation_file_hit" in scores:
+            pq["fast_local.citation_file_hit"][qid] = bool(scores["citation_file_hit"].get("passed", False))
+        if "symbol_hit" in scores:
+            pq["fast_local.symbol_hit"][qid] = bool(scores["symbol_hit"].get("passed", False))
+        if "citation_validity" in scores:
+            pq["fast_local.citation_validity"][qid] = bool(scores["citation_validity"].get("passed", False))
     return metrics, pq
 
 

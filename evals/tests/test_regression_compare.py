@@ -338,3 +338,31 @@ def test_index_fingerprint_mismatch_outcomes():
     assert rep_fail["verdict"] == "FAIL"
     assert rep_fail["corpus_changed"] is True
     assert "CORPUS CHANGED" in format_report(rep_fail)
+
+
+def test_extract_fast_local_metrics_populates_per_question_pass():
+    from evals.regression.run_suite import extract_fast_local_metrics
+
+    raw = {
+        "metrics": {
+            "citation_file_hit": {"mean": 0.5},
+            "symbol_hit": {"mean": 0.5},
+            "citation_validity": {"mean": 1.0},
+        },
+        "over_refusal_rate": 0.0,
+        "query_details": [
+            {
+                "id": "rp-001",
+                "scores": {
+                    "citation_file_hit": {"score": 1.0, "passed": True},
+                    "symbol_hit": {"score": 0.0, "passed": False},
+                    "citation_validity": {"score": 1.0, "passed": True},
+                },
+            }
+        ],
+    }
+    metrics, pq = extract_fast_local_metrics(raw)
+    assert metrics["fast_local.citation_file_hit"] == 0.5
+    assert pq["fast_local.citation_file_hit"] == {"rp-001": True}
+    assert pq["fast_local.symbol_hit"] == {"rp-001": False}
+    assert pq["fast_local.citation_validity"] == {"rp-001": True}
