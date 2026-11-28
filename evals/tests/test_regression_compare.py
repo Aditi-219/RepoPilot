@@ -145,6 +145,23 @@ def test_per_question_flips_one_needs_review_two_fail():
     assert compare_runs(b, c2, registry)["verdict"] == "FAIL"
 
 
+def test_per_question_flips_improvements_do_not_trigger_fail():
+    registry = load_json(REGISTRY_PATH)
+    pq_base = {f"rp-{i:03d}": False for i in range(1, 7)}
+    pq_imp = {f"rp-{i:03d}": True for i in range(1, 7)}
+    b = _make_run(
+        metrics={"fast_local.citation_file_hit": 0.0},
+        per_question_pass={"fast_local.citation_file_hit": pq_base},
+    )
+    c = _make_run(
+        metrics={"fast_local.citation_file_hit": 1.0},
+        per_question_pass={"fast_local.citation_file_hit": pq_imp},
+    )
+    rep = compare_runs(b, c, registry)
+    assert rep["verdict"] == "PASS"
+    assert rep["rows"][0]["status"] == "IMPROVED"
+
+
 def test_l3_quality_regression_is_needs_review_not_fail():
     registry = load_json(REGISTRY_PATH)
     b = _make_run(metrics={"l3.correctness_v2_mean": 0.9783})

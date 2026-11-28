@@ -104,7 +104,7 @@ The regression suite compares a candidate run against a frozen baseline on `eval
   ```bash
   make regress-local
   ```
-  > **Note:** `FAST-LOCAL` is sensitive to context formatting (path/line headers) but insensitive to citation-instruction wording on `qwen2.5-coder:1.5b`, so it does not guard prompt wording.
+  > **Note:** `FAST-LOCAL` is sensitive to context formatting (path/line headers) but insensitive to citation-instruction wording on `qwen2.5-coder:1.5b`, so it does not guard prompt wording. Because `qwen2.5-coder:1.5b` has ~2–3 natural flips per run, `FAST-LOCAL` detects only large generation regressions (roughly `>= 5` questions); finer detection comes from the judged tiers.
 - **FULL tier (judge-based; respect 500 req/day Gemini quota):**
   ```bash
   backend/.venv/Scripts/python.exe evals/regression/run_suite.py --tier full --suite generator
