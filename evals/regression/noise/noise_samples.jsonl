@@ -1,0 +1,1 @@
+{"timestamp": "2026-11-28T09:52:29+00:00", "suite": "generator", "run_id": "gen_full_v2_20261128", "git_sha": "5edd541961af1042068f10a6cb0693703ebc821f", "metrics": {"faithfulness": 0.932, "answer_relevancy": 0.970, "correctness": 0.573}}

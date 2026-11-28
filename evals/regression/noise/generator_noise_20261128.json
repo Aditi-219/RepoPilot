@@ -1,0 +1,51 @@
+{
+  "version": "1.0",
+  "timestamp": "2026-11-28T10:04:05+00:00",
+  "subset_ids": ["rp-002", "rp-012", "rp-016", "rp-018", "rp-025"],
+  "n_passes": 3,
+  "generator_model": "ollama/qwen2.5-coder:1.5b",
+  "judge_model": "gemini-3.5-flash-lite",
+  "golden_sha256_lf": "d9c88142cba6b095e86c02a6fcfc8983ae5a6b2f286d632d02afa8379809d9b1",
+  "http_requests_per_pass": [42, 41, 42],
+  "total_http_requests": 125,
+  "cache_hits": 0,
+  "caveat": "Subset chosen mid-range/flip-prone, but faithfulness hit ceiling [1,1,1] on all 5 questions while full runs ranged 0.894/0.952/0.932. Projected sigma/sqrt(26) underestimates run-to-run noise; two-band provisional thresholds (0.0385 NEEDS REVIEW / 0.08 FAIL) are used until tightened from full-run noise_samples.jsonl.",
+  "metrics": {
+    "faithfulness": {
+      "pooled_sigma": 0.0,
+      "subset_5q_agg_std": 0.0,
+      "projected_26q_std": 0.0,
+      "per_question": {
+        "rp-002": [1.0, 1.0, 1.0],
+        "rp-012": [1.0, 1.0, 1.0],
+        "rp-016": [1.0, 1.0, 1.0],
+        "rp-018": [1.0, 1.0, 1.0],
+        "rp-025": [1.0, 1.0, 1.0]
+      }
+    },
+    "answer_relevancy": {
+      "pooled_sigma": 0.0579,
+      "subset_5q_agg_std": 0.0144,
+      "projected_26q_std": 0.0114,
+      "per_question": {
+        "rp-002": [1.0, 1.0, 1.0],
+        "rp-012": [1.0, 0.875, 0.8333],
+        "rp-016": [0.8333, 0.8333, 1.0],
+        "rp-018": [1.0, 1.0, 1.0],
+        "rp-025": [1.0, 1.0, 1.0]
+      }
+    },
+    "correctness": {
+      "pooled_sigma": 0.0365,
+      "subset_5q_agg_std": 0.02,
+      "projected_26q_std": 0.0072,
+      "per_question": {
+        "rp-002": [0.8, 0.7, 0.7],
+        "rp-012": [0.4, 0.3, 0.4],
+        "rp-016": [1.0, 1.0, 1.0],
+        "rp-018": [0.6, 0.6, 0.6],
+        "rp-025": [0.6, 0.6, 0.6]
+      }
+    }
+  }
+}

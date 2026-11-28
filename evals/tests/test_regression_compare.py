@@ -123,26 +123,55 @@ def test_mismatched_or_unpinned_metadata_refused(bad_override):
 
 
 def test_per_question_flips_one_needs_review_two_fail():
-    registry = load_json(REGISTRY_PATH)
+    custom_registry = load_json(REGISTRY_PATH)
+    custom_registry["metrics"]["test.flip_metric"] = {
+        "direction": "higher",
+        "noise_rule": "per_question_flips",
+        "fail_flips": 2,
+        "review_flips": 1,
+        "regression_verdict": "FAIL",
+    }
     pq_base = {"rp-019": True, "rp-020": True, "rp-031": True}
     pq_one_flip = {"rp-019": False, "rp-020": True, "rp-031": True}
     pq_two_flips = {"rp-019": False, "rp-020": False, "rp-031": True}
 
     b = _make_run(
-        metrics={"generator.unanswerable_pass_rate": 1.0},
-        per_question_pass={"generator.unanswerable_pass_rate": pq_base},
+        metrics={"test.flip_metric": 1.0},
+        per_question_pass={"test.flip_metric": pq_base},
     )
     c1 = _make_run(
-        metrics={"generator.unanswerable_pass_rate": 0.6667},
-        per_question_pass={"generator.unanswerable_pass_rate": pq_one_flip},
+        metrics={"test.flip_metric": 0.6667},
+        per_question_pass={"test.flip_metric": pq_one_flip},
     )
     c2 = _make_run(
-        metrics={"generator.unanswerable_pass_rate": 0.3333},
-        per_question_pass={"generator.unanswerable_pass_rate": pq_two_flips},
+        metrics={"test.flip_metric": 0.3333},
+        per_question_pass={"test.flip_metric": pq_two_flips},
     )
 
-    assert compare_runs(b, c1, registry)["verdict"] == "NEEDS REVIEW"
-    assert compare_runs(b, c2, registry)["verdict"] == "FAIL"
+    assert compare_runs(b, c1, custom_registry)["verdict"] == "NEEDS REVIEW"
+    assert compare_runs(b, c2, custom_registry)["verdict"] == "FAIL"
+
+
+def test_two_band_and_tracked_only_rules():
+    registry = load_json(REGISTRY_PATH)
+    b = _make_run(metrics={"generator.correctness": 0.573, "generator.unanswerable_pass_rate": 0.0})
+
+    # Within review band (<= 0.0385) -> PASS
+    c_pass = _make_run(metrics={"generator.correctness": 0.543, "generator.unanswerable_pass_rate": 0.0})
+    assert compare_runs(b, c_pass, registry)["verdict"] == "PASS"
+
+    # Between 0.0385 and 0.08 -> NEEDS REVIEW
+    c_rev = _make_run(metrics={"generator.correctness": 0.520, "generator.unanswerable_pass_rate": 0.0})
+    assert compare_runs(b, c_rev, registry)["verdict"] == "NEEDS REVIEW"
+
+    # Beyond 0.08 -> FAIL
+    c_fail = _make_run(metrics={"generator.correctness": 0.480, "generator.unanswerable_pass_rate": 0.0})
+    assert compare_runs(b, c_fail, registry)["verdict"] == "FAIL"
+
+    # tracked_only never fails or needs review
+    rep = compare_runs(b, c_pass, registry)
+    statuses = {r["metric"]: r["status"] for r in rep["rows"]}
+    assert statuses["generator.unanswerable_pass_rate"] == "TRACKED"
 
 
 def test_per_question_flips_improvements_do_not_trigger_fail():

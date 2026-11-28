@@ -187,6 +187,50 @@ def _evaluate_metric(
             "flips": flips,
         }
 
+    if noise_rule == "tracked_only":
+        return {
+            "metric": name,
+            "baseline": b_val,
+            "candidate": c_val,
+            "delta": delta,
+            "direction": direction,
+            "noise_rule": noise_rule,
+            "threshold": "tracked",
+            "status": "TRACKED",
+            "reason": "tracked_not_gated",
+            "flips": flips,
+        }
+
+    if noise_rule == "two_band":
+        review_t = float(spec["review_threshold"])
+        fail_t = float(spec["fail_threshold"])
+        reg_mag = -delta if direction == "higher" else delta
+        imp_mag = delta if direction == "higher" else -delta
+        if reg_mag > fail_t:
+            status = reg_verdict
+            reason = f"regression_exceeds_fail_band ({fail_t})"
+        elif reg_mag > review_t:
+            status = "NEEDS REVIEW"
+            reason = f"regression_in_review_band ({review_t}..{fail_t})"
+        elif imp_mag > fail_t:
+            status = "IMPROVED"
+            reason = "improved_beyond_noise"
+        else:
+            status = "PASS"
+            reason = "within_noise"
+        return {
+            "metric": name,
+            "baseline": b_val,
+            "candidate": c_val,
+            "delta": delta,
+            "direction": direction,
+            "noise_rule": noise_rule,
+            "threshold": f"{review_t}/{fail_t}",
+            "status": status,
+            "reason": reason,
+            "flips": flips,
+        }
+
     threshold, provisional = _effective_threshold(spec)
     eff_tol = max(threshold, FLOAT_EPSILON)
     if direction == "higher":

@@ -205,56 +205,55 @@
       "direction": "higher",
       "tier": "FULL",
       "cost_class": "gemini_judge",
-      "noise_rule": "max_2std_or_1q",
-      "noise_threshold": null,
-      "one_q_granularity": 0.0385,
-      "min_threshold": 0.02,
+      "noise_rule": "two_band",
+      "review_threshold": 0.0385,
+      "fail_threshold": 0.08,
+      "provisional": true,
       "hard_floor": 0.8,
-      "regression_verdict": "FAIL"
+      "regression_verdict": "FAIL",
+      "note": "Provisional two-band thresholds; tighten from observed full-run spread in noise_samples.jsonl"
     },
     "generator.answer_relevancy": {
       "suite": "generator",
       "direction": "higher",
       "tier": "FULL",
       "cost_class": "gemini_judge",
-      "noise_rule": "max_2std_or_1q",
-      "noise_threshold": null,
-      "one_q_granularity": 0.0385,
-      "min_threshold": 0.02,
+      "noise_rule": "two_band",
+      "review_threshold": 0.0385,
+      "fail_threshold": 0.08,
+      "provisional": true,
       "hard_floor": 0.85,
-      "regression_verdict": "FAIL"
+      "regression_verdict": "FAIL",
+      "note": "Provisional two-band thresholds; tighten from observed full-run spread in noise_samples.jsonl"
     },
     "generator.correctness": {
       "suite": "generator",
       "direction": "higher",
       "tier": "FULL",
       "cost_class": "gemini_judge",
-      "noise_rule": "max_2std_or_1q",
-      "noise_threshold": null,
-      "one_q_granularity": 0.0385,
-      "min_threshold": 0.02,
+      "noise_rule": "two_band",
+      "review_threshold": 0.0385,
+      "fail_threshold": 0.08,
+      "provisional": true,
       "hard_floor": 0.45,
-      "regression_verdict": "FAIL"
+      "regression_verdict": "FAIL",
+      "note": "Provisional two-band thresholds; tighten from observed full-run spread in noise_samples.jsonl"
     },
     "generator.unanswerable_pass_rate": {
       "suite": "generator",
       "direction": "higher",
       "tier": "FULL",
       "cost_class": "gemini_judge",
-      "noise_rule": "per_question_flips",
-      "fail_flips": 2,
-      "review_flips": 1,
-      "regression_verdict": "FAIL"
+      "noise_rule": "tracked_only",
+      "note": "Tracked, not gated (baseline 0/3 each, cannot regress)"
     },
     "generator.out_of_scope_pass_rate": {
       "suite": "generator",
       "direction": "higher",
       "tier": "FULL",
       "cost_class": "gemini_judge",
-      "noise_rule": "per_question_flips",
-      "fail_flips": 2,
-      "review_flips": 1,
-      "regression_verdict": "FAIL"
+      "noise_rule": "tracked_only",
+      "note": "Tracked, not gated (baseline 0/3 each, cannot regress)"
     },
     "triad.context_relevancy": {
       "suite": "rag_triad",
@@ -266,7 +265,9 @@
       "one_q_granularity": 0.0385,
       "min_threshold": 0.02,
       "hard_floor": 0.25,
-      "regression_verdict": "FAIL"
+      "regression_verdict": "FAIL",
+      "provisional": true,
+      "note": "Provisional noise std from old -latest judge; re-verify after pinned re-baseline"
     },
     "triad.faithfulness": {
       "suite": "rag_triad",
@@ -278,7 +279,9 @@
       "one_q_granularity": 0.0385,
       "min_threshold": 0.02,
       "hard_floor": 0.9,
-      "regression_verdict": "FAIL"
+      "regression_verdict": "FAIL",
+      "provisional": true,
+      "note": "Provisional noise std from old -latest judge; re-verify after pinned re-baseline"
     },
     "triad.answer_relevancy": {
       "suite": "rag_triad",
@@ -290,7 +293,9 @@
       "one_q_granularity": 0.0385,
       "min_threshold": 0.02,
       "hard_floor": 0.9,
-      "regression_verdict": "FAIL"
+      "regression_verdict": "FAIL",
+      "provisional": true,
+      "note": "Provisional noise std from old -latest judge; re-verify after pinned re-baseline"
     },
     "triad.chunk_file_precision": {
       "suite": "rag_triad",

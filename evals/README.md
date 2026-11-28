@@ -122,7 +122,12 @@ The regression suite compares a candidate run against a frozen baseline on `eval
 - **`NEEDS REVIEW`** (exit `2`): Mixed improvements and regressions, a single pass-rate question flip (`1` flip), advisory latency regression (`p50`/`p95`), or Level 3 quality regression while generation noise is unmeasured.
 - **`FAIL`** (exit `1`): Deterministic regression (`delta != 0`), judge regression beyond noise, `>=2` pass-rate flips, hard-floor breach, a **new** safety failing case ID (outside `safety_known_issues`), or incompatible metadata (`golden_sha256_lf`, `judge_model`, `generator_model`, `-latest` alias, or model-fallback contamination).
 
-### 3. When to Promote a Baseline
+### 4. Noise Calibration & Provisional Thresholds
+- Noise artifacts live under `evals/regression/noise/` (e.g., `generator_noise_20261128.json` and `noise_samples.jsonl`).
+- **Ceiling-subset caveat:** On the 5-question noise calibration (`rp-002`, `rp-012`, `rp-016`, `rp-018`, `rp-025`), `faithfulness` hit `[1.0, 1.0, 1.0]` (`std = 0`) while full 26-question runs ranged `0.894 / 0.952 / 0.932`, and `correctness` projected `0.0072` vs observed `~0.04` spread (`0.535 / 0.569 / 0.573`). Because $\sigma/\sqrt{26}$ underestimates real run-to-run variance, judged generator metrics use **provisional two-band thresholds** (`|delta| > 0.0385` → `NEEDS REVIEW`; `|delta| > 0.08` → `FAIL`) until tightened from observed no-code-change full runs in `noise_samples.jsonl`.
+- `generator.unanswerable_pass_rate` and `generator.out_of_scope_pass_rate` (`0/3` at baseline) are **tracked, not gated**.
+
+### 5. When to Promote a Baseline
 Promotion is **never automatic**. Promote a new baseline only after an intentional improvement or deliberate dataset migration (`golden_v3`):
 ```bash
 backend/.venv/Scripts/python.exe evals/regression/promote.py \
