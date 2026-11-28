@@ -286,13 +286,29 @@ def preflight_fast_local(env: dict[str, str]) -> None:
 
 
 def run_fast_local_tier(python_exe: str, golden_path: str) -> dict[str, Any]:
-    """Run FAST-LOCAL tier: Ollama regeneration (temp 0, seed 42, no judge)."""
+    """Run FAST-LOCAL tier: Ollama regeneration (pinned deterministic options, no judge)."""
+    ollama_opts = {
+        "num_parallel": 1,
+        "num_ctx": 4096,
+        "num_thread": 4,
+        "top_k": 1,
+        "seed": 42,
+        "temperature": 0.0,
+        "keep_alive": "10m",
+    }
     local_env = {
         "EVAL_DISABLE_MODEL_FALLBACK": "1",
         "GENERATOR_CHAIN": "ollama",
         "GEMINI_API_KEY": "",
         "EVAL_JUDGE_PROVIDER": "none",
         "EVAL_JUDGE_MODEL": "",
+        "OLLAMA_PIN_DETERMINISTIC": "1",
+        "OLLAMA_NUM_PARALLEL": str(ollama_opts["num_parallel"]),
+        "OLLAMA_NUM_CTX": str(ollama_opts["num_ctx"]),
+        "OLLAMA_NUM_THREAD": str(ollama_opts["num_thread"]),
+        "OLLAMA_TOP_K": str(ollama_opts["top_k"]),
+        "OLLAMA_SEED": str(ollama_opts["seed"]),
+        "OLLAMA_KEEP_ALIVE": str(ollama_opts["keep_alive"]),
     }
     preflight_fast_local(local_env)
     with tempfile.TemporaryDirectory() as tmpdir:
@@ -325,6 +341,7 @@ def run_fast_local_tier(python_exe: str, golden_path: str) -> dict[str, Any]:
     )
     if observed_gen:
         meta["models_observed"] = {"generator": observed_gen, "judge": []}
+    meta["ollama_options"] = ollama_opts
     return {
         "tier": "FAST-LOCAL",
         "metadata": meta,

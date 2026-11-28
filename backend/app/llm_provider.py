@@ -239,29 +239,52 @@ async def _call_openai_compatible_raw(
     max_tokens: int = 1024,
     timeout: float = 60.0,
 ) -> tuple[str, dict[str, Any]]:
-    url = f"{base_url}/chat/completions"
     headers = {"Content-Type": "application/json"}
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"
 
-    payload = {
-        "model": model,
-        "messages": [{"role": "user", "content": prompt}],
-        "temperature": float(temperature),
-        "max_tokens": int(max_tokens),
-    }
-
-    async with httpx.AsyncClient(timeout=timeout) as client:
-        res = await client.post(url, json=payload, headers=headers)
-        status = res.status_code
-
-        if status == 200:
-            data = res.json()
-            choices = data.get("choices", [])
-            if choices:
-                text = choices[0].get("message", {}).get("content", "").strip()
+    if provider_name == "ollama" and os.getenv("OLLAMA_PIN_DETERMINISTIC", "").strip() == "1":
+        ollama_root = base_url[:-3] if base_url.endswith("/v1") else base_url
+        url = f"{ollama_root}/api/chat"
+        payload = {
+            "model": model,
+            "messages": [{"role": "user", "content": prompt}],
+            "stream": False,
+            "keep_alive": os.getenv("OLLAMA_KEEP_ALIVE", "10m"),
+            "options": {
+                "temperature": float(temperature),
+                "seed": int(os.getenv("OLLAMA_SEED", "42")),
+                "top_k": int(os.getenv("OLLAMA_TOP_K", "1")),
+                "num_ctx": int(os.getenv("OLLAMA_NUM_CTX", "4096")),
+                "num_thread": int(os.getenv("OLLAMA_NUM_THREAD", "4")),
+                "num_predict": int(max_tokens),
+            },
+        }
+        async with httpx.AsyncClient(timeout=180.0) as client:
+            res = await client.post(url, json=payload, headers=headers)
+            status = res.status_code
+            if status == 200:
+                data = res.json()
+                text = data.get("message", {}).get("content", "").strip()
                 return text, data
-            return "", data
+    else:
+        url = f"{base_url}/chat/completions"
+        payload = {
+            "model": model,
+            "messages": [{"role": "user", "content": prompt}],
+            "temperature": float(temperature),
+            "max_tokens": int(max_tokens),
+        }
+        async with httpx.AsyncClient(timeout=180.0) as client:
+            res = await client.post(url, json=payload, headers=headers)
+            status = res.status_code
+            if status == 200:
+                data = res.json()
+                choices = data.get("choices", [])
+                if choices:
+                    text = choices[0].get("message", {}).get("content", "").strip()
+                    return text, data
+                return "", data
 
         retry_after = _extract_retry_after(res)
 
@@ -384,7 +407,7 @@ async def check_provider_health(provider: str, timeout: float = 4.0) -> bool:
     api_key = get_api_key_for_provider(prov)
 
     try:
-        async with httpx.AsyncClient(timeout=timeout) as client:
+        async with httpx.AsyncClient(timeout=180.0) as client:
             if prov == "gemini":
                 if not api_key:
                     return False

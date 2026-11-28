@@ -1655,18 +1655,22 @@ def run_generator_eval(  # noqa: PLR0912, PLR0914, PLR0915
             "passed": validity >= 1.0,
             "invalid_citations": invalid_cites,
         }
-        if checkpoint is not None:
-            checkpoint.save_row(qid, per_question[qid])
 
         print(
             f"         cites: file_hit={file_hit} | "
             f"sym_hit={sym_hit} | validity={validity:.2f} ({len(invalid_cites)} invalid)"
         )
 
+        from app.llm_service import _build_prompt  # noqa: PLC0415
+        prompt_hash = hashlib.sha256(str(_build_prompt(question, snippets)).encode("utf-8")).hexdigest()
+        output_hash = hashlib.sha256(str(answer).encode("utf-8")).hexdigest()
+
         per_question[qid] = {
             "id": qid,
             "question": question,
             "category": cat,
+            "prompt_hash": prompt_hash,
+            "output_hash": output_hash,
             "scores": q_scores,
             "actual_output": answer,
             "retrieval_context": context_texts,

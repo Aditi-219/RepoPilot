@@ -1,8 +1,8 @@
 {
   "tier": "FAST-LOCAL",
   "metadata": {
-    "timestamp": "2026-11-27T19:23:15.677533+00:00",
-    "git_sha": "4b54ad33faa9b726fbd4f0ecf7356bdda9de4f99",
+    "timestamp": "2026-11-28T08:46:43.430874+00:00",
+    "git_sha": "a015c0e9deacf7db694e5d55a2a1a013aaeb61b6",
     "git_dirty": true,
     "golden_path": "evals/data/golden_v2.jsonl",
     "golden_sha256_lf": "d9c88142cba6b095e86c02a6fcfc8983ae5a6b2f286d632d02afa8379809d9b1",
@@ -28,16 +28,34 @@
     "prompt_version": "v1",
     "seed": 42,
     "temperature": 0.0,
+    "index_fingerprint": {
+      "chunker_config_hash": "9433b00f6d41c7c23227d709d71e7f45d62ac929238976ad21261bd9d9f00616",
+      "embedder_model": "sentence-transformers/all-MiniLM-L6-v2",
+      "code_chunks": 604,
+      "code_indexed_at": "2026-11-24T12:05:18.655654+05:30",
+      "full_chunks": 1139,
+      "full_indexed_at": "2026-11-24T12:04:22.975682+05:30",
+      "fingerprint_sha256": "e037b484fa3109eea206f200bf06fcd8a1f0cb035497a28c6780210de1613e52"
+    },
     "models_observed": {
       "generator": [
         "ollama/qwen2.5-coder:1.5b"
       ],
       "judge": []
+    },
+    "ollama_options": {
+      "num_parallel": 1,
+      "num_ctx": 4096,
+      "num_thread": 4,
+      "top_k": 1,
+      "seed": 42,
+      "temperature": 0.0,
+      "keep_alive": "10m"
     }
   },
   "metrics": {
-    "fast_local.citation_file_hit": 0.5385,
-    "fast_local.symbol_hit": 0.6538,
+    "fast_local.citation_file_hit": 0.6538,
+    "fast_local.symbol_hit": 0.5769,
     "fast_local.citation_validity": 0.9615,
     "fast_local.over_refusal_rate": 0.0
   },
@@ -48,9 +66,9 @@
   },
   "safety_failing_ids": [],
   "promotion": {
-    "promoted_at": "2026-11-27T19:23:32.931473+00:00",
-    "promoted_from": "C:\\Users\\nehad\\Project\\RepoPilot\\evals\\regression\\runs\\fast_local_init.json",
-    "reason": "Initial FAST-LOCAL baseline (Ollama qwen2.5-coder:1.5b, temp 0, seed 42, 0 Gemini)",
-    "previous_baseline_sha256": null
+    "promoted_at": "2026-11-28T08:46:45.263561+00:00",
+    "promoted_from": "C:\\Users\\nehad\\Project\\RepoPilot\\evals\\regression\\runs\\fast_local_fp_promote.json",
+    "reason": "add index fingerprint and pinned Ollama options",
+    "previous_baseline_sha256": "f4680963488f4a0bf7bc7fa7091bccfb6def305ca47f5acb1b507b25cda0a4ee"
   }
 }
