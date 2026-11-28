@@ -242,3 +242,63 @@ def test_baselines_metadata_lint():
         validate_metadata(meta, meta)
         assert meta.get("golden_sha256_lf") == registry["frozen_golden_sha256_lf"]
         assert "git_dirty" in meta
+
+
+def test_checkpoint_resume_and_metadata_mismatch(tmp_path):
+    from evals.regression.checkpoint import (
+        CheckpointMetadataError,
+        RunCheckpoint,
+        compute_metadata_hash,
+    )
+
+    ckpt_path = str(tmp_path / "ckpt.json")
+    h1 = compute_metadata_hash({
+        "golden_sha256_lf": "abc",
+        "generator_model": "ollama/qwen2.5-coder:1.5b",
+        "judge_model": "gemini-3.5-flash-lite",
+        "prompt_version": "v1",
+        "contexts_mode": "retrieved",
+        "sub_suite": "generator",
+    })
+    ckpt = RunCheckpoint(ckpt_path, run_id="r1", metadata_hash=h1)
+    ckpt.save_row("rp-001", {"id": "rp-001", "scores": {"faithfulness": {"score": 1.0}}})
+    ckpt.save_row("rp-002", {"id": "rp-002", "scores": {"faithfulness": {"score": None, "error": True}}})
+
+    # Re-open with matching metadata_hash: rp-001 resumes, rp-002 (errored) does not
+    ckpt2 = RunCheckpoint(ckpt_path, run_id="r1", metadata_hash=h1)
+    assert ckpt2.get_complete_row("rp-001", ["faithfulness"]) is not None
+    assert ckpt2.get_complete_row("rp-002", ["faithfulness"]) is None
+    assert ckpt2.get_complete_row("rp-003", ["faithfulness"]) is None
+
+    # Different metadata_hash must refuse to resume
+    h2 = compute_metadata_hash({
+        "golden_sha256_lf": "def",
+        "generator_model": "ollama/qwen2.5-coder:1.5b",
+        "judge_model": "gemini-3.5-flash-lite",
+        "prompt_version": "v1",
+        "contexts_mode": "retrieved",
+        "sub_suite": "generator",
+    })
+    with pytest.raises(CheckpointMetadataError, match="metadata mismatch"):
+        RunCheckpoint(ckpt_path, run_id="r1", metadata_hash=h2)
+
+
+def test_fast_local_preflight_aborts_on_gemini():
+    from evals.regression.run_suite import preflight_fast_local
+
+    # Clean env passes
+    preflight_fast_local({
+        "GEMINI_API_KEY": "",
+        "EVAL_JUDGE_PROVIDER": "none",
+        "EVAL_JUDGE_MODEL": "",
+        "GENERATOR_CHAIN": "ollama",
+    })
+
+    with pytest.raises(RuntimeError, match="GEMINI_API_KEY"):
+        preflight_fast_local({"GEMINI_API_KEY": "secret", "GENERATOR_CHAIN": "ollama"})
+
+    with pytest.raises(RuntimeError, match="Gemini judge"):
+        preflight_fast_local({"EVAL_JUDGE_PROVIDER": "gemini", "GENERATOR_CHAIN": "ollama"})
+
+    with pytest.raises(RuntimeError, match="GENERATOR_CHAIN"):
+        preflight_fast_local({"GENERATOR_CHAIN": "gemini,ollama"})

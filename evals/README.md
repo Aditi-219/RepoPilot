@@ -104,6 +104,7 @@ The regression suite compares a candidate run against a frozen baseline on `eval
   ```bash
   make regress-local
   ```
+  > **Note:** `FAST-LOCAL` is sensitive to context formatting (path/line headers) but insensitive to citation-instruction wording on `qwen2.5-coder:1.5b`, so it does not guard prompt wording.
 - **FULL tier (judge-based; respect 500 req/day Gemini quota):**
   ```bash
   backend/.venv/Scripts/python.exe evals/regression/run_suite.py --tier full --suite generator

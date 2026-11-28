@@ -851,7 +851,7 @@ class RepoPilotJudgeLLM(_DeepEvalBaseLLM):  # type: ignore[misc]
                 last_error = f"{type(exc).__name__}: {exc}"
                 logger.warning("Judge call attempt %d failed: %s", attempt + 1, last_error)
                 if attempt < self.MAX_RETRIES - 1:
-                    time.sleep(self.BASE_BACKOFF_S)
+                    time.sleep(self.BASE_BACKOFF_S * (2**attempt))
         raise RuntimeError(
             f"Judge call failed after {self.MAX_RETRIES} attempts. Last error: {last_error}"
         )
@@ -891,7 +891,7 @@ class RepoPilotJudgeLLM(_DeepEvalBaseLLM):  # type: ignore[misc]
                 last_error = f"{type(exc).__name__}: {exc}"
                 logger.warning("Async judge call attempt %d failed: %s", attempt + 1, last_error)
                 if attempt < self.MAX_RETRIES - 1:
-                    await asyncio.sleep(self.BASE_BACKOFF_S)
+                    await asyncio.sleep(self.BASE_BACKOFF_S * (2**attempt))
         raise RuntimeError(
             f"Async judge call failed after {self.MAX_RETRIES} attempts. Last error: {last_error}"
         )
@@ -1523,6 +1523,16 @@ def run_generator_eval(  # noqa: PLR0912, PLR0914, PLR0915
     # Track actual model used (may change if Ollama falls back to Gemini)
     last_model_used: str = generator_model
 
+    checkpoint = None
+    ckpt_path = os.getenv("EVAL_CHECKPOINT_PATH", "").strip()
+    if ckpt_path:
+        from evals.regression.checkpoint import RunCheckpoint
+        checkpoint = RunCheckpoint(
+            path=ckpt_path,
+            run_id=os.getenv("EVAL_RUN_ID", "default"),
+            metadata_hash=os.getenv("EVAL_METADATA_HASH", ""),
+        )
+
     # ---- Evaluate answerable questions -----------------------------------
     for idx, ex in enumerate(answerable, start=1):
         qid: str = ex["id"]
@@ -1531,6 +1541,28 @@ def run_generator_eval(  # noqa: PLR0912, PLR0914, PLR0915
         ideal: str = ex.get("ideal_answer", "")
         gt_files = ex.get("gt_files", [])
         gt_symbols = ex.get("gt_symbols", [])
+
+        if checkpoint is not None:
+            resumed = checkpoint.get_complete_row(qid, list(metrics_map.keys()))
+            if resumed is not None:
+                print(f"[{idx:02d}/{len(answerable):02d}] ({cat.upper()}) {qid}: RESUMED from checkpoint")
+                r_scores = resumed.get("scores", {})
+                for metric_name in metrics_map:
+                    md = r_scores.get(metric_name, {})
+                    metric_scores[metric_name].append((qid, float(md["score"]), md.get("reason")))
+                cf = r_scores.get("citation_file_hit", {})
+                citation_file_hits.append((qid, float(cf.get("score", 0.0)), None))
+                if "symbol_hit" in r_scores:
+                    sy = r_scores["symbol_hit"]
+                    symbol_hits.append((qid, float(sy.get("score", 0.0)), None))
+                cv = r_scores.get("citation_validity", {})
+                inv = cv.get("invalid_citations", [])
+                citation_validities.append((qid, float(cv.get("score", 1.0)), ", ".join(inv) if inv else None))
+                for ic in inv:
+                    all_invalid_citations.append((qid, ic))
+                last_model_used = resumed.get("model_used", last_model_used)
+                per_question[qid] = resumed
+                continue
 
         print(f"[{idx:02d}/{len(answerable):02d}] ({cat.upper()}) {qid}: {question[:60]}...")
 
@@ -1623,6 +1655,8 @@ def run_generator_eval(  # noqa: PLR0912, PLR0914, PLR0915
             "passed": validity >= 1.0,
             "invalid_citations": invalid_cites,
         }
+        if checkpoint is not None:
+            checkpoint.save_row(qid, per_question[qid])
 
         print(
             f"         cites: file_hit={file_hit} | "
@@ -1645,6 +1679,8 @@ def run_generator_eval(  # noqa: PLR0912, PLR0914, PLR0915
             ],
             "invalid_citations": invalid_cites,
         }
+        if checkpoint is not None:
+            checkpoint.save_row(qid, per_question[qid])
 
     # ---- Evaluate unanswerable / out-of-scope questions ------------------
     unanswerable_results: list[dict[str, Any]] = []

@@ -203,8 +203,35 @@ def run_fast_tier(python_exe: str, golden_path: str) -> dict[str, Any]:
     }
 
 
+def preflight_fast_local(env: dict[str, str]) -> None:
+    """Abort before any Gemini call if a Gemini judge or key is configured in FAST-LOCAL."""
+    if env.get("GEMINI_API_KEY", "").strip():
+        raise RuntimeError(
+            "FAST-LOCAL preflight failed: GEMINI_API_KEY must be unset/empty in FAST-LOCAL mode."
+        )
+    judge_prov = env.get("EVAL_JUDGE_PROVIDER", "").strip().lower()
+    judge_model = env.get("EVAL_JUDGE_MODEL", "").strip().lower()
+    if judge_prov == "gemini" or "gemini" in judge_model:
+        raise RuntimeError(
+            f"FAST-LOCAL preflight failed: Gemini judge configured (provider={judge_prov!r}, model={judge_model!r})."
+        )
+    gen_chain = env.get("GENERATOR_CHAIN", "").strip().lower()
+    if gen_chain != "ollama":
+        raise RuntimeError(
+            f"FAST-LOCAL preflight failed: GENERATOR_CHAIN must be 'ollama', got {gen_chain!r}."
+        )
+
+
 def run_fast_local_tier(python_exe: str, golden_path: str) -> dict[str, Any]:
     """Run FAST-LOCAL tier: Ollama regeneration (temp 0, seed 42, no judge)."""
+    local_env = {
+        "EVAL_DISABLE_MODEL_FALLBACK": "1",
+        "GENERATOR_CHAIN": "ollama",
+        "GEMINI_API_KEY": "",
+        "EVAL_JUDGE_PROVIDER": "none",
+        "EVAL_JUDGE_MODEL": "",
+    }
+    preflight_fast_local(local_env)
     with tempfile.TemporaryDirectory() as tmpdir:
         out_path = os.path.join(tmpdir, "generator_local.json")
         _run_cmd([
@@ -215,7 +242,7 @@ def run_fast_local_tier(python_exe: str, golden_path: str) -> dict[str, Any]:
             "--no-answer-cache",
             "--dataset", golden_path,
             "--output", out_path,
-        ], extra_env={"EVAL_DISABLE_MODEL_FALLBACK": "1", "GENERATOR_CHAIN": "ollama"})
+        ], extra_env=local_env)
         with open(out_path, encoding="utf-8") as f:
             raw = json.load(f)
 
@@ -245,18 +272,38 @@ def run_fast_local_tier(python_exe: str, golden_path: str) -> dict[str, Any]:
 
 
 def run_full_tier(
-    python_exe: str, golden_path: str, sub_suite: str = "all"
+    python_exe: str,
+    golden_path: str,
+    sub_suite: str = "all",
+    run_id: str | None = None,
 ) -> dict[str, Any]:
-    """Run FULL tier (judge-based suites) with judge cache disabled and 300-req cap."""
+    """Run FULL tier (judge-based suites) with judge cache disabled, checkpointing, and 300-req cap."""
+    from evals.regression.checkpoint import compute_metadata_hash
+
     all_metrics: dict[str, float] = {}
     all_pq: dict[str, dict[str, bool]] = {}
     safety_failing_ids: list[str] = []
+    effective_run_id = run_id or f"{sub_suite}_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+    ckpt_dir = os.path.join(DEFAULT_RUNS_DIR, "checkpoints")
+    ckpt_path = os.path.join(ckpt_dir, f"{effective_run_id}.json")
+    expected_gen_model = "ollama/qwen2.5-coder:1.5b" if sub_suite == "generator" else PINNED_JUDGE_MODEL
+    meta_hash = compute_metadata_hash({
+        "golden_sha256_lf": _file_sha256_lf(golden_path),
+        "generator_model": expected_gen_model,
+        "judge_model": PINNED_JUDGE_MODEL,
+        "prompt_version": "v1",
+        "contexts_mode": "retrieved",
+        "sub_suite": sub_suite,
+    })
     full_env = {
         "EVAL_NO_JUDGE_CACHE": "1",
         "EVAL_MAX_GEMINI_REQUESTS": "300",
         "EVAL_JUDGE_MODEL": PINNED_JUDGE_MODEL,
         "EVAL_DISABLE_MODEL_FALLBACK": "1",
         "GENERATOR_CHAIN": "ollama",
+        "EVAL_CHECKPOINT_PATH": ckpt_path,
+        "EVAL_RUN_ID": effective_run_id,
+        "EVAL_METADATA_HASH": meta_hash,
     }
     total_cache_hits = 0
     total_http_requests = 0
@@ -274,6 +321,7 @@ def run_full_tier(
                 os.path.join(SCRIPTS_DIR, "run_generator_eval.py"),
                 "--contexts", "retrieved",
                 "--no-answer-cache",
+                "--judge-concurrency", "1",
                 "--dataset", golden_path,
                 "--output", gen_out,
             ], extra_env=full_env)
@@ -394,6 +442,11 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="Optional baseline JSON path to compare against immediately",
     )
+    parser.add_argument(
+        "--run-id",
+        default=None,
+        help="Optional run ID for FULL checkpoint/resume (re-using an ID resumes missing rows)",
+    )
     args = parser.parse_args(argv)
 
     python_exe = sys.executable
@@ -402,7 +455,7 @@ def main(argv: list[str] | None = None) -> int:
     elif args.tier == "fast-local":
         result = run_fast_local_tier(python_exe, args.dataset)
     else:
-        result = run_full_tier(python_exe, args.dataset, sub_suite=args.suite)
+        result = run_full_tier(python_exe, args.dataset, sub_suite=args.suite, run_id=args.run_id)
 
     os.makedirs(DEFAULT_RUNS_DIR, exist_ok=True)
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
