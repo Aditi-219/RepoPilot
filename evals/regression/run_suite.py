@@ -65,22 +65,27 @@ def _git_dirty() -> bool | None:
 
 
 def collect_index_fingerprint() -> dict[str, Any]:
-    """Read current PostgreSQL index chunk counts, build timestamps, and chunker config hash."""
+    """Compute a content-based, timestamp-free index fingerprint from PostgreSQL."""
+    embedder_model = "sentence-transformers/all-MiniLM-L6-v2"
     chunker_cfg = {
         "chunk_size": 200,
         "ast_enabled": True,
-        "embedder_model": "sentence-transformers/all-MiniLM-L6-v2",
+        "embedder_model": embedder_model,
     }
     cfg_hash = hashlib.sha256(
         json.dumps(chunker_cfg, sort_keys=True, separators=(",", ":")).encode("utf-8")
     ).hexdigest()
     fp: dict[str, Any] = {
         "chunker_config_hash": cfg_hash,
+        "embedder_model": embedder_model,
         "code_chunks": None,
         "code_indexed_at": None,
         "full_chunks": None,
         "full_indexed_at": None,
     }
+    content_hasher = hashlib.sha256()
+    content_hasher.update(cfg_hash.encode("utf-8"))
+    content_hasher.update(embedder_model.encode("utf-8"))
     try:
         backend_dir = os.path.join(REPO_ROOT, "backend")
         if backend_dir not in sys.path:
@@ -93,20 +98,31 @@ def collect_index_fingerprint() -> dict[str, Any]:
             for key_prefix, repo_name in (("full", "repopilot"), ("code", "repopilot-code")):
                 row = conn.execute(
                     text(
-                        "SELECT count(c.id), max(c.created_at) "
+                        "SELECT r.id, count(c.id), max(c.created_at) "
                         "FROM repositories r LEFT JOIN code_chunks c ON c.repository_id = r.id "
-                        "WHERE r.full_name = :name"
+                        "WHERE r.full_name = :name GROUP BY r.id"
                     ),
                     {"name": repo_name},
                 ).fetchone()
                 if row:
-                    fp[f"{key_prefix}_chunks"] = int(row[0] or 0)
-                    fp[f"{key_prefix}_indexed_at"] = row[1].isoformat() if row[1] else None
+                    repo_id = row[0]
+                    fp[f"{key_prefix}_chunks"] = int(row[1] or 0)
+                    fp[f"{key_prefix}_indexed_at"] = row[2].isoformat() if row[2] else None
+                    chunks = conn.execute(
+                        text(
+                            "SELECT file_path, start_line, end_line, content "
+                            "FROM code_chunks WHERE repository_id = :rid "
+                            "ORDER BY file_path, start_line, end_line"
+                        ),
+                        {"rid": repo_id},
+                    ).fetchall()
+                    for fpath, sline, eline, content in chunks:
+                        t_hash = hashlib.sha256((content or "").encode("utf-8")).hexdigest()
+                        entry = f"{key_prefix}:{fpath}:{sline}:{eline}:{t_hash}\n"
+                        content_hasher.update(entry.encode("utf-8"))
     except Exception:
         pass
-    fp["fingerprint_sha256"] = hashlib.sha256(
-        json.dumps(fp, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    ).hexdigest()
+    fp["fingerprint_sha256"] = content_hasher.hexdigest()
     return fp
 
 

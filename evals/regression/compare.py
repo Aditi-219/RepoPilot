@@ -68,20 +68,26 @@ def validate_metadata(
                         f"model-fallback contamination in {label} judge: observed {m!r} != pinned {pinned_judge!r}"
                     )
 
-    b_fp = baseline_meta.get("index_fingerprint")
-    c_fp = candidate_meta.get("index_fingerprint")
-    if b_fp is not None or c_fp is not None:
-        b_sha = b_fp.get("fingerprint_sha256") if isinstance(b_fp, dict) else None
-        c_sha = c_fp.get("fingerprint_sha256") if isinstance(c_fp, dict) else None
-        if not b_sha or not c_sha or b_sha != c_sha:
-            mismatches.append(
-                f"index_fingerprint mismatch (corpus changed): baseline={b_sha!r} != candidate={c_sha!r}"
-            )
-
     if mismatches:
         raise MetadataMismatchError(
             "Refusing to compare incompatible runs:\n  - " + "\n  - ".join(mismatches)
         )
+
+
+def check_corpus_changed(
+    baseline_meta: dict[str, Any],
+    candidate_meta: dict[str, Any],
+) -> tuple[bool, str | None]:
+    """Return (corpus_changed, detail) when index fingerprints differ (never refuses)."""
+    b_fp = baseline_meta.get("index_fingerprint")
+    c_fp = candidate_meta.get("index_fingerprint")
+    if b_fp is None or c_fp is None:
+        return False, None
+    b_sha = b_fp.get("fingerprint_sha256") if isinstance(b_fp, dict) else None
+    c_sha = c_fp.get("fingerprint_sha256") if isinstance(c_fp, dict) else None
+    if b_sha and c_sha and b_sha != c_sha:
+        return True, f"baseline={b_sha[:12]} != candidate={c_sha[:12]}"
+    return False, None
 
 
 def compute_per_question_flips(
@@ -263,6 +269,11 @@ def compare_runs(
     c_safety_fails = set(candidate.get("safety_failing_ids", []))
     new_safety_failures = sorted(c_safety_fails - known_issues)
 
+    corpus_changed, corpus_detail = check_corpus_changed(
+        baseline.get("metadata", {}),
+        candidate.get("metadata", {}),
+    )
+
     # Overall verdict
     has_fail = any(r["status"] == "FAIL" for r in rows) or len(new_safety_failures) > 0
     has_review = any(r["status"] == "NEEDS REVIEW" for r in rows)
@@ -273,13 +284,20 @@ def compare_runs(
 
     if has_fail:
         verdict = "FAIL"
-    elif has_review or (has_improved and has_any_regression):
+    elif has_review or (has_improved and has_any_regression) or corpus_changed:
         verdict = "NEEDS REVIEW"
     else:
         verdict = "PASS"
 
     return {
         "verdict": verdict,
+        "corpus_changed": corpus_changed,
+        "corpus_detail": corpus_detail,
+        "verdict_note": (
+            "corpus changed, metrics unchanged, confirm intended"
+            if (corpus_changed and verdict == "NEEDS REVIEW" and not has_review and not has_any_regression)
+            else None
+        ),
         "baseline_metadata": baseline.get("metadata", {}),
         "candidate_metadata": candidate.get("metadata", {}),
         "metrics_compared": len(rows),
@@ -297,6 +315,12 @@ def format_report(report: dict[str, Any]) -> str:
     """Format a human-readable delta table, per-question flips, and verdict."""
     lines: list[str] = []
     lines.append(f"=== REGRESSION REPORT: {report['verdict']} ===")
+    if report.get("corpus_changed"):
+        lines.append(
+            f"*** CORPUS CHANGED ({report.get('corpus_detail')}) ***"
+        )
+        if report.get("verdict_note"):
+            lines.append(f"Note: {report['verdict_note']}")
     b_meta = report["baseline_metadata"]
     c_meta = report["candidate_metadata"]
     lines.append(

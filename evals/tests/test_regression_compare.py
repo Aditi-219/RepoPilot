@@ -304,21 +304,37 @@ def test_fast_local_preflight_aborts_on_gemini():
         preflight_fast_local({"GENERATOR_CHAIN": "gemini,ollama"})
 
 
-def test_index_fingerprint_mismatch_refused():
+def test_index_fingerprint_mismatch_outcomes():
+    from evals.regression.compare import format_report
+
     registry = load_json(REGISTRY_PATH)
     b = _make_run(
-        metrics={"retrieval.code_file.Hit@5": 1.0},
+        metrics={"retrieval.code_file.Hit@5": 1.0, "retrieval.code_file.MRR": 0.85},
         index_fingerprint={"fingerprint_sha256": "aaa111"},
     )
     c_same = _make_run(
-        metrics={"retrieval.code_file.Hit@5": 1.0},
+        metrics={"retrieval.code_file.Hit@5": 1.0, "retrieval.code_file.MRR": 0.85},
         index_fingerprint={"fingerprint_sha256": "aaa111"},
     )
     assert compare_runs(b, c_same, registry)["verdict"] == "PASS"
 
-    c_diff = _make_run(
-        metrics={"retrieval.code_file.Hit@5": 1.0},
+    # Corpus changed, all metrics pass -> NEEDS REVIEW + CORPUS CHANGED banner
+    c_diff_pass = _make_run(
+        metrics={"retrieval.code_file.Hit@5": 1.0, "retrieval.code_file.MRR": 0.85},
         index_fingerprint={"fingerprint_sha256": "bbb222"},
     )
-    with pytest.raises(MetadataMismatchError, match="index_fingerprint"):
-        compare_runs(b, c_diff, registry)
+    rep_review = compare_runs(b, c_diff_pass, registry)
+    assert rep_review["verdict"] == "NEEDS REVIEW"
+    assert rep_review["corpus_changed"] is True
+    assert rep_review["verdict_note"] == "corpus changed, metrics unchanged, confirm intended"
+    assert "CORPUS CHANGED" in format_report(rep_review)
+
+    # Corpus changed + metric regression -> FAIL + CORPUS CHANGED banner
+    c_diff_fail = _make_run(
+        metrics={"retrieval.code_file.Hit@5": 0.90, "retrieval.code_file.MRR": 0.80},
+        index_fingerprint={"fingerprint_sha256": "bbb222"},
+    )
+    rep_fail = compare_runs(b, c_diff_fail, registry)
+    assert rep_fail["verdict"] == "FAIL"
+    assert rep_fail["corpus_changed"] is True
+    assert "CORPUS CHANGED" in format_report(rep_fail)
