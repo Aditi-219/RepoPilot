@@ -949,11 +949,41 @@ def run_eval_rag_triad(
     ]
 
     print(f"\n[Execution] Running live RAG pipeline & 3 metrics on {len(dataset)} questions...")
+    checkpoint = None
+    ckpt_path = os.getenv("EVAL_CHECKPOINT_PATH", "").strip()
+    if ckpt_path:
+        from evals.regression.checkpoint import RunCheckpoint
+        checkpoint = RunCheckpoint(
+            path=ckpt_path,
+            run_id=os.getenv("EVAL_RUN_ID", run_id),
+            metadata_hash=os.getenv("EVAL_METADATA_HASH", ""),
+        )
+    triad_errors = 0
     try:
         for idx, item in enumerate(dataset, start=1):
             qid = item.get("id", f"q-{idx}")
             question = item["question"]
             gt_files = item.get("gt_files", [])
+
+            if checkpoint is not None:
+                resumed = checkpoint.get_complete_row(
+                    qid, ["context_relevancy", "faithfulness", "answer_relevancy"]
+                )
+                if resumed is not None:
+                    print(f"[{idx}/{len(dataset)}] {qid} | RESUMED from checkpoint")
+                    r_scores = resumed.get("scores", {})
+                    c_score = float(r_scores["context_relevancy"]["score"])
+                    f_score = float(r_scores["faithfulness"]["score"])
+                    a_score = float(r_scores["answer_relevancy"]["score"])
+                    chunk_prec = float(resumed.get("chunk_file_precision", 0.0))
+                    if resumed.get("target_hit"):
+                        target_hits_baseline += 1
+                    scores_ctx.append(c_score)
+                    scores_faith.append(f_score)
+                    scores_ans.append(a_score)
+                    scores_chunk_prec.append(chunk_prec)
+                    per_question_results.append(resumed["result_row"])
+                    continue
 
             t0 = time.time()
             # LIVE PIPELINE EXECUTION
@@ -1057,7 +1087,7 @@ def run_eval_rag_triad(
                 f"Faith: {f_score:.3f} | AnsRel: {a_score:.3f} | {'PASS' if passed else diagnosis['failure_stage']}"
             )
 
-            per_question_results.append({
+            row_dict = {
                 "id": qid,
                 "question": question,
                 "answer": answer,
@@ -1079,7 +1109,29 @@ def run_eval_rag_triad(
                 "judge_model": actual_judge_model,
                 "generator_provider": gen_prov,
                 "generator_model": gen_model,
-            })
+            }
+            per_question_results.append(row_dict)
+            has_row_err = any(
+                "judge reason unavailable (error:" in (r or "")
+                for r in (c_reason, f_reason, a_reason)
+            )
+            if has_row_err:
+                triad_errors += 1
+            elif checkpoint is not None:
+                checkpoint.save_row(
+                    qid,
+                    {
+                        "id": qid,
+                        "chunk_file_precision": round(chunk_prec, 4),
+                        "target_hit": is_hit,
+                        "scores": {
+                            "context_relevancy": {"score": round(c_score, 4)},
+                            "faithfulness": {"score": round(f_score, 4)},
+                            "answer_relevancy": {"score": round(a_score, 4)},
+                        },
+                        "result_row": row_dict,
+                    },
+                )
     except JudgeRunHaltedError as exc:
         print(f"\n[CRITICAL] Designated judge failed mid-run: {exc}")
         print("Halting evaluation and writing partial checkpoint (refusing to switch judge mid-run)...")
@@ -1181,6 +1233,11 @@ def run_eval_rag_triad(
         "sanity_check": sanity_check_results,
         "experiments": experiments_data,
         "results": per_question_results,
+        "error_count": triad_errors,
+        "judge_usage": {
+            "http_requests": getattr(judge, "http_requests_count", 0),
+            "cache_hits": getattr(judge, "cache_hits_count", 0),
+        },
     }
 
     # Rule 6: Track & report Ollama parse failures if applicable

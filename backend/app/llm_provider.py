@@ -655,10 +655,14 @@ class ProviderJudgeLLM(_DeepEvalBaseLLM):  # type: ignore[misc]
         self.parse_failures: dict[str, int] = defaultdict(int)
         self.observed_model_versions: list[str] = []
         self.current_metric_name: str = "general"
+        self._no_judge_cache = os.getenv("EVAL_NO_JUDGE_CACHE", "").strip() == "1"
+        self._max_gemini_requests = int(os.getenv("EVAL_MAX_GEMINI_REQUESTS", "0") or "0")
+        self.http_requests_count: int = 0
+        self.cache_hits_count: int = 0
         self._cache: dict[str, str] = {}
         self._cache_lock = threading.Lock()
 
-        if self.cache_path and os.path.exists(self.cache_path):
+        if not self._no_judge_cache and self.cache_path and os.path.exists(self.cache_path):
             try:
                 with open(self.cache_path, "r", encoding="utf-8") as f:
                     self._cache = json.load(f)
@@ -687,9 +691,21 @@ class ProviderJudgeLLM(_DeepEvalBaseLLM):  # type: ignore[misc]
 
     async def a_generate(self, prompt: str) -> str:
         cache_key = self._get_cache_key(prompt)
-        with self._cache_lock:
-            if cache_key in self._cache:
-                return self._cache[cache_key]
+        if not self._no_judge_cache:
+            with self._cache_lock:
+                if cache_key in self._cache:
+                    self.cache_hits_count += 1
+                    return self._cache[cache_key]
+
+        if (
+            self.provider == "gemini"
+            and self._max_gemini_requests > 0
+            and self.http_requests_count >= self._max_gemini_requests
+        ):
+            raise RuntimeError(
+                f"Hard request cap ({self._max_gemini_requests}) reached — aborting."
+            )
+        self.http_requests_count += 1
 
         try:
             res = await acomplete(
@@ -733,14 +749,15 @@ class ProviderJudgeLLM(_DeepEvalBaseLLM):  # type: ignore[misc]
                             f"Ollama failed to generate valid JSON after retry. Raw: {raw_text[:120]}",
                         )
 
-            with self._cache_lock:
-                self._cache[cache_key] = raw_text
-                if self.cache_path:
-                    try:
-                        with open(self.cache_path, "w", encoding="utf-8") as f:
-                            json.dump(self._cache, f, indent=2)
-                    except Exception:
-                        pass
+            if not self._no_judge_cache:
+                with self._cache_lock:
+                    self._cache[cache_key] = raw_text
+                    if self.cache_path:
+                        try:
+                            with open(self.cache_path, "w", encoding="utf-8") as f:
+                                json.dump(self._cache, f, indent=2)
+                        except Exception:
+                            pass
 
             return raw_text
 

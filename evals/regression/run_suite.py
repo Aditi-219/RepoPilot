@@ -367,7 +367,7 @@ def run_full_tier(
     effective_run_id = run_id or f"{sub_suite}_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
     ckpt_dir = os.path.join(DEFAULT_RUNS_DIR, "checkpoints")
     ckpt_path = os.path.join(ckpt_dir, f"{effective_run_id}.json")
-    expected_gen_model = "ollama/qwen2.5-coder:1.5b" if sub_suite == "generator" else PINNED_JUDGE_MODEL
+    expected_gen_model = "ollama/qwen2.5-coder:1.5b" if sub_suite in ("generator", "triad") else PINNED_JUDGE_MODEL
     meta_hash = compute_metadata_hash({
         "golden_sha256_lf": _file_sha256_lf(golden_path),
         "generator_model": expected_gen_model,
@@ -454,12 +454,45 @@ def run_full_tier(
                     all_pq[key] = pq_map
 
         if sub_suite in ("all", "triad"):
+            triad_out = os.path.join(tmpdir, "rag_triad.json")
+            triad_env = dict(full_env)
+            triad_env["EVAL_MAX_GEMINI_REQUESTS"] = os.getenv("EVAL_MAX_GEMINI_REQUESTS", "150")
             _run_cmd([
                 python_exe,
                 os.path.join(SCRIPTS_DIR, "eval_rag_triad.py"),
                 "--dataset", golden_path,
+                "--generator-provider", "ollama",
+                "--judge-provider", "gemini",
                 "--judge-model", PINNED_JUDGE_MODEL,
-            ], extra_env=full_env)
+                "--skip-noise-estimation",
+                "--skip-sanity-check",
+                "--skip-experiments",
+                "--output-json", triad_out,
+            ], extra_env=triad_env)
+            with open(triad_out, encoding="utf-8") as f:
+                triad_raw = json.load(f)
+            gen_model = f"ollama/{triad_raw.get('generator_model', 'qwen2.5-coder:1.5b')}"
+            if gen_model.startswith("ollama/ollama/"):
+                gen_model = gen_model[len("ollama/"):]
+            observed_gen.add(gen_model)
+            t_usage = triad_raw.get("judge_usage", {})
+            total_cache_hits += int(t_usage.get("cache_hits", 0) or 0)
+            total_http_requests += int(t_usage.get("http_requests", 0) or 0)
+            if total_cache_hits > 0:
+                raise RuntimeError(
+                    f"FULL baseline/noise mode requires cache_hits == 0, got {total_cache_hits}"
+                )
+            t_sum = triad_raw.get("summary", {})
+            for k in ("context_relevancy", "faithfulness", "answer_relevancy", "chunk_file_precision"):
+                if k in t_sum:
+                    val = t_sum[k]["mean"] if isinstance(t_sum[k], dict) else t_sum[k]
+                    all_metrics[f"triad.{k}"] = float(val)
+            if "retriever_recall_at_5" in t_sum:
+                all_metrics["triad.retriever_recall_at_5"] = float(t_sum["retriever_recall_at_5"])
+            t_stats = triad_raw.get("dataset_stats", {})
+            expected_n = int(t_stats.get("evaluated_count", 26))
+            scored_n = len(triad_raw.get("results", []))
+            error_count += int(triad_raw.get("error_count", 0) or 0)
 
         if sub_suite in ("all", "application"):
             gen_jsonl = os.path.join(tmpdir, "app_gen.jsonl")
