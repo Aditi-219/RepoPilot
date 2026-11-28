@@ -166,8 +166,9 @@
       "direction": "higher",
       "tier": "FAST-LOCAL",
       "cost_class": "local_ollama",
-      "noise_rule": "deterministic",
-      "noise_threshold": 0.0,
+      "noise_rule": "per_question_flips",
+      "fail_flips": 4,
+      "review_flips": 3,
       "regression_verdict": "FAIL"
     },
     "fast_local.symbol_hit": {
@@ -175,8 +176,9 @@
       "direction": "higher",
       "tier": "FAST-LOCAL",
       "cost_class": "local_ollama",
-      "noise_rule": "deterministic",
-      "noise_threshold": 0.0,
+      "noise_rule": "per_question_flips",
+      "fail_flips": 5,
+      "review_flips": 4,
       "regression_verdict": "FAIL"
     },
     "fast_local.citation_validity": {
@@ -184,8 +186,9 @@
       "direction": "higher",
       "tier": "FAST-LOCAL",
       "cost_class": "local_ollama",
-      "noise_rule": "deterministic",
-      "noise_threshold": 0.0,
+      "noise_rule": "per_question_flips",
+      "fail_flips": 2,
+      "review_flips": 1,
       "regression_verdict": "FAIL"
     },
     "fast_local.over_refusal_rate": {
