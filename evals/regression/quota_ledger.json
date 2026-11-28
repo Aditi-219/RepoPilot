@@ -1,0 +1,29 @@
+{
+  "daily_limit": 500,
+  "buffer": 30,
+  "dates": {
+    "2026-11-28": {
+      "total_requests": 493,
+      "runs": [
+        {
+          "timestamp": "2026-11-28T02:22:29-08:00",
+          "suite": "generator",
+          "run_id": "gen_full_v2_20261128",
+          "requests": 218
+        },
+        {
+          "timestamp": "2026-11-28T02:34:05-08:00",
+          "suite": "generator_noise",
+          "run_id": "generator_noise_20261128",
+          "requests": 125
+        },
+        {
+          "timestamp": "2026-11-28T05:19:49-08:00",
+          "suite": "triad",
+          "run_id": "triad_full_v2_20261128",
+          "requests": 150
+        }
+      ]
+    }
+  }
+}

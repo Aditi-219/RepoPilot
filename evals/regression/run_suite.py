@@ -360,13 +360,34 @@ def run_full_tier(
 ) -> dict[str, Any]:
     """Run FULL tier (judge-based suites) with judge cache disabled, checkpointing, and 300-req cap."""
     from evals.regression.checkpoint import compute_metadata_hash
+    from evals.regression.quota import QuotaLedger
+
+    suite_estimates = {
+        "generator": 220,
+        "triad": 355,
+        "application": 230,
+        "all": 805,
+    }
+    ledger = QuotaLedger()
+    effective_run_id = run_id or f"{sub_suite}_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+    ckpt_dir = os.path.join(DEFAULT_RUNS_DIR, "checkpoints")
+    ckpt_path = os.path.join(ckpt_dir, f"{effective_run_id}.json")
+    est_cost = suite_estimates.get(sub_suite, 220)
+    if os.path.exists(ckpt_path):
+        try:
+            with open(ckpt_path, encoding="utf-8") as f:
+                done_rows = len(json.load(f).get("rows", {}))
+            if sub_suite == "triad":
+                est_cost = max(14, (26 - done_rows) * 14)
+            elif sub_suite == "generator":
+                est_cost = max(8, (26 - done_rows) * 9)
+        except Exception:
+            pass
+    ledger.check_budget(est_cost)
 
     all_metrics: dict[str, float] = {}
     all_pq: dict[str, dict[str, bool]] = {}
     safety_failing_ids: list[str] = []
-    effective_run_id = run_id or f"{sub_suite}_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
-    ckpt_dir = os.path.join(DEFAULT_RUNS_DIR, "checkpoints")
-    ckpt_path = os.path.join(ckpt_dir, f"{effective_run_id}.json")
     expected_gen_model = "ollama/qwen2.5-coder:1.5b" if sub_suite in ("generator", "triad") else PINNED_JUDGE_MODEL
     meta_hash = compute_metadata_hash({
         "golden_sha256_lf": _file_sha256_lf(golden_path),
@@ -520,6 +541,8 @@ def run_full_tier(
     )
     meta["cache_hits"] = total_cache_hits
     meta["http_requests"] = total_http_requests
+    if total_http_requests > 0:
+        ledger.record(sub_suite, effective_run_id, total_http_requests)
     if expected_n is not None:
         meta["expected_n"] = expected_n
         meta["scored_n"] = scored_n

@@ -985,6 +985,16 @@ def run_eval_rag_triad(
                     per_question_results.append(resumed["result_row"])
                     continue
 
+            max_reqs = int(os.getenv("EVAL_MAX_GEMINI_REQUESTS", "0") or "0")
+            per_row_est = int(os.getenv("EVAL_PER_ROW_ESTIMATE", "14") or "14")
+            used_reqs = getattr(judge, "http_requests_count", 0)
+            if max_reqs > 0 and (max_reqs - used_reqs) < per_row_est:
+                print(
+                    f"[BUDGET] Stopping cleanly at row boundary before {qid} "
+                    f"(remaining={max_reqs - used_reqs} < per_row_est={per_row_est})."
+                )
+                break
+
             t0 = time.time()
             # LIVE PIPELINE EXECUTION
             try:

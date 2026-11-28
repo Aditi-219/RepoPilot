@@ -1564,6 +1564,17 @@ def run_generator_eval(  # noqa: PLR0912, PLR0914, PLR0915
                 per_question[qid] = resumed
                 continue
 
+        if not skip_judge and judge is not None:
+            max_reqs = int(os.getenv("EVAL_MAX_GEMINI_REQUESTS", "0") or "0")
+            per_row_est = int(os.getenv("EVAL_PER_ROW_ESTIMATE", "8") or "8")
+            used_reqs = getattr(judge, "http_requests_count", 0)
+            if max_reqs > 0 and (max_reqs - used_reqs) < per_row_est:
+                print(
+                    f"[BUDGET] Stopping cleanly at row boundary before {qid} "
+                    f"(remaining={max_reqs - used_reqs} < per_row_est={per_row_est})."
+                )
+                break
+
         print(f"[{idx:02d}/{len(answerable):02d}] ({cat.upper()}) {qid}: {question[:60]}...")
 
         # 1. Fetch context

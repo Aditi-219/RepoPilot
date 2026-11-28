@@ -412,3 +412,74 @@ def test_extract_fast_local_metrics_populates_per_question_pass():
     assert pq["fast_local.citation_file_hit"] == {"rp-001": True}
     assert pq["fast_local.symbol_hit"] == {"rp-001": False}
     assert pq["fast_local.citation_validity"] == {"rp-001": True}
+
+
+def test_quota_ledger_budget_guard(tmp_path):
+    from evals.regression.quota import QuotaExceededError, QuotaLedger
+
+    ledger_path = str(tmp_path / "quota_ledger.json")
+    ledger = QuotaLedger(path=ledger_path, daily_limit=500, buffer=30)
+    ledger.record("generator", "r1", 218, date_str="2026-11-28")
+    ledger.record("generator_noise", "r2", 125, date_str="2026-11-28")
+    assert ledger.used_on("2026-11-28") == 343
+    assert ledger.remaining_budget("2026-11-28") == 127
+
+    # 343 + 127 <= 470 allowed
+    ledger.check_budget(127, date_str="2026-11-28")
+    # 343 + 150 > 470 refused
+    with pytest.raises(QuotaExceededError, match="Quota guard refused"):
+        ledger.check_budget(150, date_str="2026-11-28")
+
+
+def test_cap_stop_then_resume_clears_errors_and_promotes(tmp_path):
+    from evals.regression.checkpoint import RunCheckpoint, compute_metadata_hash
+
+    ckpt_path = str(tmp_path / "triad_ckpt.json")
+    base_path = str(tmp_path / "triad_baseline.json")
+    cand_path = str(tmp_path / "triad_cand.json")
+    h = compute_metadata_hash({
+        "golden_sha256_lf": "abc",
+        "generator_model": "ollama/qwen2.5-coder:1.5b",
+        "judge_model": "gemini-3.5-flash-lite",
+        "prompt_version": "v1",
+        "contexts_mode": "retrieved",
+        "sub_suite": "triad",
+    })
+
+    # Pass 1: stops at cap after 2 of 3 rows (row 3 errored / not saved)
+    ckpt1 = RunCheckpoint(ckpt_path, run_id="t1", metadata_hash=h)
+    ckpt1.save_row("rp-001", {"id": "rp-001", "scores": {"context_relevancy": {"score": 0.5}}})
+    ckpt1.save_row("rp-002", {"id": "rp-002", "scores": {"context_relevancy": {"score": 0.6}}})
+
+    partial_cand = _make_run(
+        metrics={"triad.context_relevancy": 0.3667},
+        expected_n=3,
+        scored_n=3,
+        error_count=1,
+        cache_hits=0,
+    )
+    partial_cand["tier"] = "FULL"
+    with open(cand_path, "w", encoding="utf-8") as f:
+        json.dump(partial_cand, f)
+    with pytest.raises(ValueError, match="errors/429"):
+        promote_baseline(cand_path, base_path, reason="partial", confirm=True)
+
+    # Pass 2: resume skips rp-001 & rp-002, scores rp-003, clears error_count -> promote succeeds
+    ckpt2 = RunCheckpoint(ckpt_path, run_id="t1", metadata_hash=h)
+    assert ckpt2.get_complete_row("rp-001", ["context_relevancy"]) is not None
+    assert ckpt2.get_complete_row("rp-002", ["context_relevancy"]) is not None
+    assert ckpt2.get_complete_row("rp-003", ["context_relevancy"]) is None
+    ckpt2.save_row("rp-003", {"id": "rp-003", "scores": {"context_relevancy": {"score": 0.7}}})
+
+    resumed_cand = _make_run(
+        metrics={"triad.context_relevancy": 0.6},
+        expected_n=3,
+        scored_n=3,
+        error_count=0,
+        cache_hits=0,
+    )
+    resumed_cand["tier"] = "FULL"
+    with open(cand_path, "w", encoding="utf-8") as f:
+        json.dump(resumed_cand, f)
+    promoted = promote_baseline(cand_path, base_path, reason="resumed complete", confirm=True)
+    assert promoted["metadata"]["error_count"] == 0
