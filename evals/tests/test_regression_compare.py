@@ -302,3 +302,23 @@ def test_fast_local_preflight_aborts_on_gemini():
 
     with pytest.raises(RuntimeError, match="GENERATOR_CHAIN"):
         preflight_fast_local({"GENERATOR_CHAIN": "gemini,ollama"})
+
+
+def test_index_fingerprint_mismatch_refused():
+    registry = load_json(REGISTRY_PATH)
+    b = _make_run(
+        metrics={"retrieval.code_file.Hit@5": 1.0},
+        index_fingerprint={"fingerprint_sha256": "aaa111"},
+    )
+    c_same = _make_run(
+        metrics={"retrieval.code_file.Hit@5": 1.0},
+        index_fingerprint={"fingerprint_sha256": "aaa111"},
+    )
+    assert compare_runs(b, c_same, registry)["verdict"] == "PASS"
+
+    c_diff = _make_run(
+        metrics={"retrieval.code_file.Hit@5": 1.0},
+        index_fingerprint={"fingerprint_sha256": "bbb222"},
+    )
+    with pytest.raises(MetadataMismatchError, match="index_fingerprint"):
+        compare_runs(b, c_diff, registry)

@@ -68,6 +68,16 @@ def validate_metadata(
                         f"model-fallback contamination in {label} judge: observed {m!r} != pinned {pinned_judge!r}"
                     )
 
+    b_fp = baseline_meta.get("index_fingerprint")
+    c_fp = candidate_meta.get("index_fingerprint")
+    if b_fp is not None or c_fp is not None:
+        b_sha = b_fp.get("fingerprint_sha256") if isinstance(b_fp, dict) else None
+        c_sha = c_fp.get("fingerprint_sha256") if isinstance(c_fp, dict) else None
+        if not b_sha or not c_sha or b_sha != c_sha:
+            mismatches.append(
+                f"index_fingerprint mismatch (corpus changed): baseline={b_sha!r} != candidate={c_sha!r}"
+            )
+
     if mismatches:
         raise MetadataMismatchError(
             "Refusing to compare incompatible runs:\n  - " + "\n  - ".join(mismatches)

@@ -64,6 +64,52 @@ def _git_dirty() -> bool | None:
         return None
 
 
+def collect_index_fingerprint() -> dict[str, Any]:
+    """Read current PostgreSQL index chunk counts, build timestamps, and chunker config hash."""
+    chunker_cfg = {
+        "chunk_size": 200,
+        "ast_enabled": True,
+        "embedder_model": "sentence-transformers/all-MiniLM-L6-v2",
+    }
+    cfg_hash = hashlib.sha256(
+        json.dumps(chunker_cfg, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    fp: dict[str, Any] = {
+        "chunker_config_hash": cfg_hash,
+        "code_chunks": None,
+        "code_indexed_at": None,
+        "full_chunks": None,
+        "full_indexed_at": None,
+    }
+    try:
+        backend_dir = os.path.join(REPO_ROOT, "backend")
+        if backend_dir not in sys.path:
+            sys.path.insert(0, backend_dir)
+        from dotenv import load_dotenv
+        from sqlalchemy import text
+        load_dotenv(os.path.join(backend_dir, ".env"))
+        from app.database import engine
+        with engine.connect() as conn:
+            for key_prefix, repo_name in (("full", "repopilot"), ("code", "repopilot-code")):
+                row = conn.execute(
+                    text(
+                        "SELECT count(c.id), max(c.created_at) "
+                        "FROM repositories r LEFT JOIN code_chunks c ON c.repository_id = r.id "
+                        "WHERE r.full_name = :name"
+                    ),
+                    {"name": repo_name},
+                ).fetchone()
+                if row:
+                    fp[f"{key_prefix}_chunks"] = int(row[0] or 0)
+                    fp[f"{key_prefix}_indexed_at"] = row[1].isoformat() if row[1] else None
+    except Exception:
+        pass
+    fp["fingerprint_sha256"] = hashlib.sha256(
+        json.dumps(fp, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    return fp
+
+
 def collect_metadata(
     *,
     golden_path: str,
@@ -94,6 +140,7 @@ def collect_metadata(
         "prompt_version": prompt_version,
         "seed": seed,
         "temperature": temperature,
+        "index_fingerprint": collect_index_fingerprint(),
     }
 
 
