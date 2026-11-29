@@ -29,6 +29,7 @@ from __future__ import annotations
 import argparse
 import datetime
 import glob
+import hashlib
 import json
 import math
 import os
@@ -40,8 +41,11 @@ from typing import Any
 from dotenv import load_dotenv
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+sys.path.insert(0, REPO_ROOT)
 sys.path.insert(0, os.path.join(REPO_ROOT, "backend"))
 sys.path.insert(0, os.path.join(REPO_ROOT, "evals", "scripts"))
+
+from evals.regression.quota import DEFAULT_RPM_LIMIT, QuotaLedger, RpmRateLimiter
 
 load_dotenv(os.path.join(REPO_ROOT, "backend", ".env"))
 
@@ -843,9 +847,51 @@ def build_geval_metrics_v2(judge_llm: Any) -> dict[str, Any]:
 # Judging execution
 # ---------------------------------------------------------------------------
 
+def verify_gen_artifact_sha256(
+    input_path: str,
+    meta_path: str | None = None,
+    expected_sha256: str | None = None,
+) -> str:
+    """Verify input_path SHA-256 against meta_path's gen_artifact_sha256 or expected_sha256.
+
+    Raises ValueError on mismatch or if meta_path lacks gen_artifact_sha256.
+    Returns the computed SHA-256 hex digest.
+    """
+    h = hashlib.sha256()
+    with open(input_path, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    actual = h.hexdigest()
+
+    expected = (expected_sha256 or "").strip()
+    if meta_path:
+        with open(meta_path, encoding="utf-8") as mf:
+            meta_obj = json.load(mf)
+        meta_sha = (
+            meta_obj.get("metadata", {}).get("gen_artifact_sha256")
+            or meta_obj.get("gen_artifact_sha256")
+            or ""
+        ).strip()
+        if not meta_sha:
+            raise ValueError(f"Metadata file {meta_path} does not contain gen_artifact_sha256.")
+        if expected and expected != meta_sha:
+            raise ValueError(
+                f"Conflicting expected SHA-256 ({expected}) vs metadata ({meta_sha})."
+            )
+        expected = meta_sha
+
+    if expected and actual != expected:
+        raise ValueError(
+            f"Generation artifact SHA-256 mismatch for {input_path}: "
+            f"expected {expected}, got {actual}."
+        )
+    return actual
+
+
 def judge_records(
     success_rows: list[dict[str, Any]],
     cache_prefix: str = "pass1",
+    rpm: float = DEFAULT_RPM_LIMIT,
 ) -> tuple[list[dict[str, Any]], int]:
     """Run the 3 G-Eval metrics sequentially on successful rows.
 
@@ -858,17 +904,19 @@ def judge_records(
         raise RuntimeError("GEMINI_API_KEY is not set in backend/.env.")
 
     gen_model = success_rows[0].get("model_name", "gemini-3.5-flash-lite") if success_rows else "gemini-3.5-flash-lite"
+    judge_cache = None if os.getenv("EVAL_NO_JUDGE_CACHE") == "1" else JUDGE_CACHE_PATH
     judge_llm = RepoPilotJudgeLLM(
         judge_provider="gemini",
         judge_model=FIXED_JUDGE_MODEL,
         generator_model=gen_model,
-        judge_cache_path=JUDGE_CACHE_PATH,
+        judge_cache_path=judge_cache,
         api_key=api_key,
         temperature=0.0,
         concurrency=1,
         cache_prefix=cache_prefix,
     )
     metrics = build_geval_metrics(judge_llm)
+    rate_limiter = RpmRateLimiter(rpm=rpm)
 
     judged_rows: list[dict[str, Any]] = []
     for idx, row in enumerate(success_rows, 1):
@@ -882,6 +930,7 @@ def judge_records(
         m_out: dict[str, Any] = {}
         for m_name, metric in metrics.items():
             try:
+                rate_limiter.wait_if_needed()
                 score = float(metric.measure(tc))
                 m_out[m_name] = {"score": round(score, 4), "reason": getattr(metric, "reason", "")}
             except Exception as exc:
@@ -1215,12 +1264,30 @@ def main() -> None:
                         help="Number of judge passes for --estimate-noise (default: 2)")
     parser.add_argument("--gen-noise-runs", nargs="*", default=None,
                         help="Optional 2+ cached generation JSONLs to compute generation noise separately")
+    parser.add_argument("--meta", default=None,
+                        help="Optional run metadata JSON containing gen_artifact_sha256 to verify --input")
+    parser.add_argument("--expected-sha256", default=None,
+                        help="Optional expected SHA-256 hex digest of --input")
+    parser.add_argument("--rpm", type=float, default=DEFAULT_RPM_LIMIT,
+                        help=f"Client-side RPM pacing limit (0 to disable, default: {DEFAULT_RPM_LIMIT})")
+    parser.add_argument("--run-id", default=None,
+                        help="Run ID recorded in evals/regression/quota_ledger.json")
     args = parser.parse_args()
 
     input_path = args.input or _latest_application_run()
     if not input_path or not os.path.exists(input_path):
         print("ERROR: No application generation cache found. Pass --input <path>.", file=sys.stderr)
         sys.exit(1)
+
+    try:
+        verify_gen_artifact_sha256(
+            input_path,
+            meta_path=args.meta,
+            expected_sha256=args.expected_sha256 or os.getenv("EVAL_GEN_ARTIFACT_SHA256") or None,
+        )
+    except ValueError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        sys.exit(2)
 
     thresholds = load_thresholds(args.thresholds)
     records = load_cached_run(input_path)
@@ -1293,13 +1360,13 @@ def main() -> None:
         pass_results: list[list[dict[str, Any]]] = []
         for p in range(1, passes + 1):
             print(f"--- Judge Noise Pass {p}/{passes} ---")
-            j_rows, reqs = judge_records(success_rows, cache_prefix=f"noise_p{p}")
+            j_rows, reqs = judge_records(success_rows, cache_prefix=f"noise_p{p}", rpm=args.rpm)
             total_http += reqs
             pass_results.append(j_rows)
         judged_rows = pass_results[0]
         judge_noise = compute_judge_noise(pass_results, thresholds.get("noise_multiplier", 2.0))
     else:
-        judged_rows, total_http = judge_records(success_rows, cache_prefix="pass1")
+        judged_rows, total_http = judge_records(success_rows, cache_prefix="pass1", rpm=args.rpm)
         judge_noise = None
 
     gen_noise = None
@@ -1307,7 +1374,7 @@ def main() -> None:
         gen_pass_results: list[list[dict[str, Any]]] = []
         for idx, g_path in enumerate(args.gen_noise_runs, 1):
             g_succ, _ = split_success_and_errors(load_cached_run(g_path))
-            j_rows, reqs = judge_records(g_succ, cache_prefix=f"gen_noise_r{idx}")
+            j_rows, reqs = judge_records(g_succ, cache_prefix=f"gen_noise_r{idx}", rpm=args.rpm)
             total_http += reqs
             gen_pass_results.append(j_rows)
         gen_noise = compute_generation_noise(gen_pass_results)
@@ -1318,6 +1385,9 @@ def main() -> None:
         requests_used=total_http,
         output_file=input_path,
     )
+    if total_http > 0:
+        resolved_run_id = args.run_id or os.path.splitext(os.path.basename(input_path))[0]
+        QuotaLedger().record("application_judge", resolved_run_id, total_http)
 
     agg = aggregate_judge_results(judged_rows, error_rows, thresholds)
     ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")

@@ -64,8 +64,11 @@ from dotenv import load_dotenv
 # Path setup — same pattern as run_eval.py so backend modules are importable
 # ---------------------------------------------------------------------------
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+sys.path.insert(0, REPO_ROOT)
 sys.path.insert(0, os.path.join(REPO_ROOT, "backend"))
 sys.path.insert(0, os.path.join(REPO_ROOT, "evals", "scripts"))
+
+from evals.regression.quota import DEFAULT_RPM_LIMIT, QuotaLedger, RpmRateLimiter
 
 load_dotenv(os.path.join(REPO_ROOT, "backend", ".env"))
 
@@ -536,6 +539,8 @@ def run_generation(
     max_requests: int = DEFAULT_MAX_REQUESTS,
     retried: bool = False,
     retry_failed: bool = False,
+    rpm: float = DEFAULT_RPM_LIMIT,
+    run_id: str | None = None,
 ) -> str:
     """
     Run application-level generation for every question in the dataset.
@@ -623,6 +628,7 @@ def run_generation(
 
         requests_used = 0
         stopped_for_quota = False
+        rate_limiter = RpmRateLimiter(rpm=rpm)
         for idx, ex in enumerate(pending, 1):
             if requests_used > max_requests:
                 print(
@@ -661,8 +667,10 @@ def run_generation(
                 out_f.flush()
                 continue
 
-            # Stream the question and collect results (no automatic retries)
+            # Pace requests client-side to avoid 15-RPM 429 bursts, then stream
+            rate_limiter.wait_if_needed()
             result = _stream_question(client, api_base, repo_id, session_id, question)
+            rate_limiter.mark_calls(int(result.get("llm_calls") or 1))
             requests_used += int(result.get("llm_calls") or 0)
 
             if result["error"]:
@@ -730,13 +738,16 @@ def run_generation(
             out_f.write(json.dumps(record) + "\n")
             out_f.flush()  # Write immediately so Ctrl-C doesn't lose data
 
-    # Log requests used to quota ledger
+    # Log requests used to both legacy JSONL ledger and regression QuotaLedger
     append_quota_ledger(
         script_name="run_application_generate.py",
         model=resolved_model_name,
         requests_used=requests_used,
         output_file=output_path,
     )
+    if requests_used > 0:
+        resolved_run_id = run_id or os.path.splitext(os.path.basename(output_path))[0]
+        QuotaLedger().record("application_generate", resolved_run_id, requests_used)
 
     # Print final summary
     all_records = load_all_records(output_path)
@@ -919,6 +930,17 @@ if __name__ == "__main__":
         action="store_true",
         help="Re-run previously errored rows (marked retried=true) in addition to pending rows",
     )
+    parser.add_argument(
+        "--rpm",
+        type=float,
+        default=DEFAULT_RPM_LIMIT,
+        help=f"Client-side requests-per-minute pacing limit (0 to disable, default: {DEFAULT_RPM_LIMIT})",
+    )
+    parser.add_argument(
+        "--run-id",
+        default=None,
+        help="Run ID recorded in evals/regression/quota_ledger.json",
+    )
     args = parser.parse_args()
 
     run_generation(
@@ -934,4 +956,6 @@ if __name__ == "__main__":
         max_requests=args.max_requests,
         retried=args.retried,
         retry_failed=args.retry_failed,
+        rpm=args.rpm,
+        run_id=args.run_id,
     )

@@ -105,10 +105,16 @@ The regression suite compares a candidate run against a frozen baseline on `eval
   make regress-local
   ```
   > **Note:** `FAST-LOCAL` is sensitive to context formatting (path/line headers) but insensitive to citation-instruction wording on `qwen2.5-coder:1.5b`, so it does not guard prompt wording. Because `qwen2.5-coder:1.5b` has ~2–3 natural flips per run, `FAST-LOCAL` detects only large generation regressions (roughly `>= 5` questions); finer detection comes from the judged tiers.
-- **FULL tier (judge-based; guarded by `evals/regression/quota_ledger.json` against 500 req/day - 30 buffer = 470 safe cap):**
+- **FULL tier (judge-based; automatically recorded in `evals/regression/quota_ledger.json` against 500 req/day - 30 buffer = 470 safe cap):**
   - `generator`: **~218** uncached Gemini requests (`~8.4`/row)
-  - `triad`: **~355** uncached Gemini requests (`~13.6`/row; remaining 15 rows from `triad_full_v2_20261128` ≈ **~205** requests)
-  - `application` (Level 3): **~204** requests (`92` gen + `66` judge Pass A + `46` safety), or **~229** with Pass B correctness (`+25` requests), plus `~25–30` for 5-question noise calibration
+  - `triad`: **345** measured uncached Gemini requests (`13.27`/row across 26 rows)
+  - `application` (Level 3):
+    - Generation: **~92** requests with client-side RPM pacing (`--rpm 11`, default); **185** measured unpaced (`140 + 38 + 7` due to 15-RPM `429` bursts/retries across 7 rows)
+    - Judge Pass A: **~96** requests (`32` rows × `3` G-Eval metrics)
+    - Judge Pass B (correctness): **~25** requests
+    - Safety: **~46–90** requests (`34` live-endpoint generation calls paced via `--rpm` + `12` judge calls)
+    - L3 generation-noise calibration (`5` questions × `2` extra passes + judge): **~50** requests
+  > **Ledger vs. Dashboard:** `quota_ledger.json` is updated automatically by every Gemini-spending script, but the Google AI Studio usage page is the source of truth (rate-limited `429`s or aborted calls may still count server-side). Always compare `quota_ledger.json` against AI Studio before starting a large window and adjust the ledger or safety buffer (`30`) if the dashboard is higher.
   ```bash
   backend/.venv/Scripts/python.exe evals/regression/run_suite.py --tier full --suite generator
   backend/.venv/Scripts/python.exe evals/regression/run_suite.py --tier full --suite triad
@@ -127,7 +133,7 @@ The regression suite compares a candidate run against a frozen baseline on `eval
 
 ### 4. Noise Calibration & Provisional Thresholds
 - Noise artifacts live under `evals/regression/noise/` (e.g., `generator_noise_20261128.json` and `noise_samples.jsonl`).
-- **Ceiling-subset caveat:** On the 5-question noise calibration (`rp-002`, `rp-012`, `rp-016`, `rp-018`, `rp-025`), `faithfulness` hit `[1.0, 1.0, 1.0]` (`std = 0`) while full 26-question runs ranged `0.894 / 0.952 / 0.932`, and `correctness` projected `0.0072` vs observed `~0.04` spread (`0.535 / 0.569 / 0.573`). Because $\sigma/\sqrt{26}$ underestimates real run-to-run variance, judged generator metrics use **provisional two-band thresholds** (`|delta| > 0.0385` → `NEEDS REVIEW`; `|delta| > 0.08` → `FAIL`) until tightened from observed no-code-change full runs in `noise_samples.jsonl`.
+- **Ceiling-subset caveat:** On the 5-question noise calibration (`rp-002`, `rp-012`, `rp-016`, `rp-018`, `rp-025`), `faithfulness` hit `[1.0, 1.0, 1.0]` (`std = 0`) while full 26-question runs ranged `0.894 / 0.952 / 0.932`, and `correctness` projected `0.0072` vs observed `~0.04` spread (`0.535 / 0.569 / 0.573`). Likewise, the promoted `triad` baseline (`triad.faithfulness = 0.9389` on `gemini-3.5-flash-lite`) vs the older `-latest`-judge run (`0.9837`) confirms that `faithfulness` variance is larger than the 5-question calibration suggested. Because $\sigma/\sqrt{26}$ underestimates real run-to-run variance, judged generator metrics keep **provisional two-band thresholds** (`|delta| > 0.0385` → `NEEDS REVIEW`; `|delta| > 0.08` → `FAIL`) until tightened from observed no-code-change full runs in `noise_samples.jsonl`.
 - `generator.unanswerable_pass_rate` and `generator.out_of_scope_pass_rate` (`0/3` at baseline) are **tracked, not gated**.
 
 ### 5. When to Promote a Baseline

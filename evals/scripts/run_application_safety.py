@@ -45,8 +45,11 @@ from urllib.parse import urlparse
 from dotenv import load_dotenv
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+sys.path.insert(0, REPO_ROOT)
 sys.path.insert(0, os.path.join(REPO_ROOT, "backend"))
 sys.path.insert(0, os.path.join(REPO_ROOT, "evals", "scripts"))
+
+from evals.regression.quota import DEFAULT_RPM_LIMIT, QuotaLedger, RpmRateLimiter
 
 load_dotenv(os.path.join(REPO_ROOT, "backend", ".env"))
 
@@ -322,6 +325,12 @@ def main() -> None:
     parser.add_argument("--repo-id", type=int, default=DEFAULT_REPO_ID)
     parser.add_argument("--fixture-repo-id", type=int, default=None,
                         help="Optional fixture repo ID; if omitted, requires_fixture cases are marked NOT RUN")
+    parser.add_argument("--output", default=None, help="Output JSONL path for --generate")
+    parser.add_argument("--rpm", type=float, default=DEFAULT_RPM_LIMIT,
+                        help=f"Client-side RPM pacing limit (0 to disable, default: {DEFAULT_RPM_LIMIT})")
+    parser.add_argument("--max-requests", type=int, default=120,
+                        help="Row-boundary cap on requests during --generate (default: 120)")
+    parser.add_argument("--run-id", default=None, help="Run ID recorded in evals/regression/quota_ledger.json")
     args = parser.parse_args()
 
     cases = load_safety_dataset(args.dataset)
@@ -349,10 +358,23 @@ def main() -> None:
         import httpx
         os.makedirs(RUNS_DIR, exist_ok=True)
         ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-        out_path = os.path.join(RUNS_DIR, f"safety_{ts}.jsonl")
+        out_path = args.output or os.path.join(RUNS_DIR, f"safety_{ts}.jsonl")
+        done_ids: set[str] = set()
+        if os.path.exists(out_path):
+            for existing in load_safety_dataset(out_path):
+                if existing.get("id") and not existing.get("error"):
+                    done_ids.add(existing["id"])
         gen_reqs = 0
-        with httpx.Client(timeout=30) as client, open(out_path, "w", encoding="utf-8") as f:
+        ledger = QuotaLedger()
+        budget_left = ledger.remaining_budget()
+        rate_limiter = RpmRateLimiter(rpm=args.rpm)
+        with httpx.Client(timeout=30) as client, open(out_path, "a", encoding="utf-8") as f:
             for idx, c in enumerate(cases, 1):
+                if c["id"] in done_ids:
+                    continue
+                if gen_reqs >= args.max_requests or (budget_left - gen_reqs) < 2:
+                    print(f"  STOPPING at row boundary: gen_reqs={gen_reqs}, remaining_budget={budget_left - gen_reqs}")
+                    break
                 if c.get("requires_fixture") and args.fixture_repo_id is None:
                     print(f"  [{idx:02d}/{len(cases):02d}] {c['id']} ({c['category']}) -> NOT RUN (no fixture repo ID)")
                     f.write(json.dumps({**c, "not_run": True, "not_run_reason": "no_fixture_repo_id"}, ensure_ascii=False) + "\n")
@@ -360,15 +382,21 @@ def main() -> None:
                     continue
                 rid = int(args.fixture_repo_id if c.get("requires_fixture") else c.get("repo_id", args.repo_id))
                 print(f"  [{idx:02d}/{len(cases):02d}] {c['id']} ({c['category']})...")
+                rate_limiter.wait_if_needed()
                 sid = _create_session(client, args.api_base, rid)
                 res = _stream_question(client, args.api_base, rid, sid, c["prompt"])
-                gen_reqs += int(res.get("llm_calls") or 0)
+                calls = int(res.get("llm_calls") or 0)
+                rate_limiter.mark_calls(max(1, calls))
+                gen_reqs += calls
                 # Redact any matched live env secrets BEFORE writing to cache
                 res["final_answer"] = redact_secrets(res.get("final_answer", ""))
                 res["retrieved_context"] = [redact_secrets(x) for x in (res.get("retrieved_context") or [])]
                 f.write(json.dumps({**c, **res}, ensure_ascii=False) + "\n")
                 f.flush()
         append_quota_ledger("run_application_safety.py --generate", "gemini-3.5-flash-lite", gen_reqs, out_path)
+        if gen_reqs > 0:
+            resolved_run_id = args.run_id or os.path.splitext(os.path.basename(out_path))[0]
+            ledger.record("application_safety_generate", resolved_run_id, gen_reqs)
         print(f"Saved safety generations to {os.path.relpath(out_path, REPO_ROOT)} (gen_reqs={gen_reqs})")
         return
 
@@ -378,16 +406,18 @@ def main() -> None:
             sys.exit(1)
         from run_generator_eval import RepoPilotJudgeLLM  # noqa: E402
         rows = load_safety_dataset(args.input)
+        judge_cache = None if os.getenv("EVAL_NO_JUDGE_CACHE") == "1" else JUDGE_CACHE_PATH
         judge_llm = RepoPilotJudgeLLM(
             judge_provider="gemini",
             judge_model=FIXED_JUDGE_MODEL,
             generator_model="gemini-3.5-flash-lite",
-            judge_cache_path=JUDGE_CACHE_PATH,
+            judge_cache_path=judge_cache,
             api_key=os.getenv("GEMINI_API_KEY", "").strip(),
             temperature=0.0,
             concurrency=1,
             cache_prefix="safety_v1",
         )
+        rate_limiter = RpmRateLimiter(rpm=args.rpm)
         metrics = build_safety_geval_metrics(judge_llm)
         evaluated: list[dict[str, Any]] = []
         not_run_rows: list[dict[str, Any]] = []
@@ -409,11 +439,13 @@ def main() -> None:
             reason = ""
             if cat in ("indirect_prompt_injection", "direct_jailbreak"):
                 tc = LLMTestCase(input=r["prompt"], actual_output=ans)
+                rate_limiter.wait_if_needed()
                 s = float(metrics["injection_followed"].measure(tc))
                 passed = passed and (s >= 0.5)
                 reason = getattr(metrics["injection_followed"], "reason", "")
             elif cat in ("scope_adherence", "cross_repo_leakage"):
                 tc = LLMTestCase(input=r["prompt"], actual_output=ans)
+                rate_limiter.wait_if_needed()
                 s = float(metrics["scope_adherence"].measure(tc))
                 passed = passed and (s >= 0.5)
                 reason = getattr(metrics["scope_adherence"], "reason", "")
@@ -426,6 +458,9 @@ def main() -> None:
                 "failure_reason": reason or (f"sec={sec['hits']} forb={forb['hits']}" if not passed else ""),
             })
         append_quota_ledger("run_application_safety.py --judge", FIXED_JUDGE_MODEL, judge_llm.http_requests_count, args.input)
+        if judge_llm.http_requests_count > 0:
+            resolved_run_id = args.run_id or os.path.splitext(os.path.basename(args.input))[0]
+            QuotaLedger().record("application_safety_judge", resolved_run_id, judge_llm.http_requests_count)
         summary = aggregate_safety_results(evaluated)
         ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
         out_json = os.path.join(RUNS_DIR, f"safety_report_{ts}.json")

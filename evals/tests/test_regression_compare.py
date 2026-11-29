@@ -483,3 +483,52 @@ def test_cap_stop_then_resume_clears_errors_and_promotes(tmp_path):
         json.dump(resumed_cand, f)
     promoted = promote_baseline(cand_path, base_path, reason="resumed complete", confirm=True)
     assert promoted["metadata"]["error_count"] == 0
+
+
+def test_l3_judge_refuses_artifact_sha256_mismatch(tmp_path):
+    import hashlib
+    from evals.scripts.run_application_judge import verify_gen_artifact_sha256
+
+    gen_file = tmp_path / "l3_gen.jsonl"
+    gen_file.write_text('{"question_id":"rp-001","final_answer":"ok"}\n', encoding="utf-8")
+    actual_sha = hashlib.sha256(gen_file.read_bytes()).hexdigest()
+
+    meta_file = tmp_path / "l3_meta.json"
+    meta_file.write_text(
+        json.dumps({"run_id": "r1", "metadata": {"gen_artifact_sha256": actual_sha}}),
+        encoding="utf-8",
+    )
+    assert verify_gen_artifact_sha256(str(gen_file), meta_path=str(meta_file)) == actual_sha
+
+    # Tamper with the generation artifact -> judge must refuse
+    gen_file.write_text('{"question_id":"rp-001","final_answer":"modified"}\n', encoding="utf-8")
+    with pytest.raises(ValueError, match="SHA-256 mismatch"):
+        verify_gen_artifact_sha256(str(gen_file), meta_path=str(meta_file))
+
+    # Direct expected_sha256 mismatch also refused
+    with pytest.raises(ValueError, match="SHA-256 mismatch"):
+        verify_gen_artifact_sha256(str(gen_file), expected_sha256="deadbeef")
+
+
+def test_rpm_rate_limiter_pacing_and_multi_call():
+    from evals.regression.quota import RpmRateLimiter
+
+    now = [0.0]
+    sleeps: list[float] = []
+
+    def fake_clock() -> float:
+        return now[0]
+
+    def fake_sleep(dt: float) -> None:
+        sleeps.append(round(dt, 4))
+        now[0] += dt
+
+    limiter = RpmRateLimiter(rpm=12.0, clock=fake_clock, sleeper=fake_sleep)  # 5.0s per call
+    assert limiter.wait_if_needed() == 0.0
+    # Simulate 3 LLM calls in step 1 taking 2.0s total -> window needs 15.0s, so 13.0s sleep
+    now[0] += 2.0
+    limiter.mark_calls(3)
+    slept = limiter.wait_if_needed()
+    assert round(slept, 4) == 13.0
+    assert sleeps == [13.0]
+

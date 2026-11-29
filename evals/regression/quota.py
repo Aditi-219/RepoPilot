@@ -3,12 +3,14 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from datetime import datetime
-from typing import Any
+from typing import Any, Callable
 from zoneinfo import ZoneInfo
 
 DAILY_LIMIT = 500
 SAFETY_BUFFER = 30
+DEFAULT_RPM_LIMIT = float(os.getenv("EVAL_RPM_LIMIT", "11"))
 PACIFIC_TZ = ZoneInfo("America/Los_Angeles")
 DEFAULT_LEDGER_PATH = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "quota_ledger.json"
@@ -85,3 +87,51 @@ class QuotaLedger:
         day_entry["total_requests"] = sum(int(r["requests"]) for r in day_entry["runs"])
         self._save()
         return int(day_entry["total_requests"])
+
+
+class RpmRateLimiter:
+    """Client-side pacing helper to stay under Gemini free-tier RPM limits.
+
+    Supports multi-call steps (e.g. a live-endpoint question that performs
+    multiple LLM tool-rounds) via `mark_calls(n)` after the step completes.
+    """
+
+    def __init__(
+        self,
+        rpm: float = DEFAULT_RPM_LIMIT,
+        clock: Callable[[], float] = time.monotonic,
+        sleeper: Callable[[float], None] = time.sleep,
+    ) -> None:
+        self.rpm = float(rpm)
+        self.min_interval_s = (60.0 / self.rpm) if self.rpm > 0 else 0.0
+        self._clock = clock
+        self._sleeper = sleeper
+        self._next_allowed_at: float | None = None
+        self._last_step_start: float | None = None
+        self.total_sleep_s: float = 0.0
+
+    def wait_if_needed(self) -> float:
+        """Sleep until the next request window opens, then mark step start."""
+        now = self._clock()
+        slept = 0.0
+        if self.min_interval_s > 0 and self._next_allowed_at is not None:
+            delay = self._next_allowed_at - now
+            if delay > 0:
+                self._sleeper(delay)
+                slept = delay
+                self.total_sleep_s += delay
+                now = self._clock()
+        self._last_step_start = now
+        self._next_allowed_at = now + self.min_interval_s
+        return slept
+
+    def mark_calls(self, llm_calls: int) -> None:
+        """Adjust next_allowed_at when a single step made multiple LLM calls."""
+        if self.min_interval_s <= 0 or llm_calls <= 1:
+            return
+        anchor = self._last_step_start if self._last_step_start is not None else self._clock()
+        self._next_allowed_at = max(
+            self._next_allowed_at or 0.0,
+            anchor + int(llm_calls) * self.min_interval_s,
+        )
+
