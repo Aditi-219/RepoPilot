@@ -24,6 +24,17 @@
           "requests": 150
         }
       ]
+    },
+    "2026-11-29": {
+      "total_requests": 195,
+      "runs": [
+        {
+          "timestamp": "2026-11-29T10:06:02.427229-08:00",
+          "suite": "triad",
+          "run_id": "triad_full_v2_20261128",
+          "requests": 195
+        }
+      ]
     }
   }
 }
