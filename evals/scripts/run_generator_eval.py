@@ -564,8 +564,12 @@ def _clean_json_text(raw: str) -> str:
 # ---------------------------------------------------------------------------
 
 
+class NonRetryableJudgeError(RuntimeError):
+    """Raised on non-retryable HTTP errors (401, 403, 404, etc.) to fail fast."""
+
+
 class _RateLimitError(Exception):
-    """Raised on HTTP 429 or 503 to trigger backoff in the retry loop."""
+    """Raised on HTTP 429, 500, or 503 to trigger backoff in the retry loop."""
 
     def __init__(self, message: str, retry_delay: float | None = None) -> None:
         super().__init__(message)
@@ -722,6 +726,8 @@ class RepoPilotJudgeLLM(_DeepEvalBaseLLM):  # type: ignore[misc]
                         self._cache[key] = raw
                         _save_cache(self._cache_path, self._cache)
                 return parsed
+            except NonRetryableJudgeError:
+                raise
             except Exception as exc:
                 last_exc = exc
                 logger.warning("Judge generate attempt %d/%d failed: %s", attempt + 1, self.MAX_RETRIES, exc)
@@ -753,6 +759,8 @@ class RepoPilotJudgeLLM(_DeepEvalBaseLLM):  # type: ignore[misc]
                         self._cache[key] = raw
                         _save_cache(self._cache_path, self._cache)
                 return parsed
+            except NonRetryableJudgeError:
+                raise
             except Exception as exc:
                 last_exc = exc
                 logger.warning("Judge a_generate attempt %d/%d failed: %s", attempt + 1, self.MAX_RETRIES, exc)
@@ -826,6 +834,8 @@ class RepoPilotJudgeLLM(_DeepEvalBaseLLM):  # type: ignore[misc]
                     return self._call_ollama_sync(prompt)
                 else:
                     raise ValueError(f"Unknown EVAL_JUDGE_PROVIDER: '{self.judge_provider}'")
+            except NonRetryableJudgeError:
+                raise
             except _RateLimitError as exc:
                 if exc.retry_delay is not None and exc.retry_delay > 120.0:
                     logger.error(
@@ -866,6 +876,8 @@ class RepoPilotJudgeLLM(_DeepEvalBaseLLM):  # type: ignore[misc]
                     return await self._call_ollama_async(prompt)
                 else:
                     raise ValueError(f"Unknown EVAL_JUDGE_PROVIDER: '{self.judge_provider}'")
+            except NonRetryableJudgeError:
+                raise
             except _RateLimitError as exc:
                 if exc.retry_delay is not None and exc.retry_delay > 120.0:
                     logger.error(
@@ -954,11 +966,11 @@ class RepoPilotJudgeLLM(_DeepEvalBaseLLM):  # type: ignore[misc]
                     )
                 self.http_requests_count += 1
                 res = client.post(url, json=self._gemini_payload(prompt))
-            if res.status_code in (429, 503):
+            if res.status_code in (429, 500, 503):
                 delay = _parse_retry_delay(res)
                 raise _RateLimitError(f"Gemini {res.status_code}: {res.text[:120]}", retry_delay=delay)
             if res.status_code != 200:
-                raise RuntimeError(f"Gemini HTTP {res.status_code}: {res.text[:200]}")
+                raise NonRetryableJudgeError(f"Gemini HTTP {res.status_code}: {res.text[:300]}")
             data = res.json()
             self._record_gemini_usage(data)
             return self._extract_gemini_text(data)
@@ -986,11 +998,11 @@ class RepoPilotJudgeLLM(_DeepEvalBaseLLM):  # type: ignore[misc]
                     )
                 self.http_requests_count += 1
                 res = await client.post(url, json=self._gemini_payload(prompt))
-            if res.status_code in (429, 503):
+            if res.status_code in (429, 500, 503):
                 delay = _parse_retry_delay(res)
                 raise _RateLimitError(f"Gemini {res.status_code}: {res.text[:120]}", retry_delay=delay)
             if res.status_code != 200:
-                raise RuntimeError(f"Gemini HTTP {res.status_code}: {res.text[:200]}")
+                raise NonRetryableJudgeError(f"Gemini HTTP {res.status_code}: {res.text[:300]}")
             data = res.json()
             self._record_gemini_usage(data)
             return self._extract_gemini_text(data)

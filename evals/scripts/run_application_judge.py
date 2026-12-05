@@ -897,7 +897,7 @@ def judge_records(
 
     Returns (judged_rows, http_requests_made).
     """
-    from run_generator_eval import RepoPilotJudgeLLM  # noqa: E402
+    from run_generator_eval import NonRetryableJudgeError, RepoPilotJudgeLLM  # noqa: E402
 
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
@@ -933,6 +933,9 @@ def judge_records(
                 rate_limiter.wait_if_needed()
                 score = float(metric.measure(tc))
                 m_out[m_name] = {"score": round(score, 4), "reason": getattr(metric, "reason", "")}
+            except NonRetryableJudgeError as exc:
+                print(f"FATAL: {exc}", file=sys.stderr)
+                sys.exit(1)
             except Exception as exc:
                 m_out[m_name] = {"score": None, "reason": f"ERROR: {exc}"}
         judged_rows.append({**row, "metrics": m_out})
@@ -1050,7 +1053,7 @@ def run_pilot2(
         print(f"DRY RUN — 0 Gemini requests made. Estimated Pilot 2 requests: {est}")
         return None
 
-    from run_generator_eval import RepoPilotJudgeLLM  # noqa: E402
+    from run_generator_eval import NonRetryableJudgeError, RepoPilotJudgeLLM  # noqa: E402
 
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
@@ -1154,7 +1157,7 @@ def run_pilot_v2(
         print(f"DRY RUN — 0 Gemini requests made. Estimated pilot requests: {est}")
         return None
 
-    from run_generator_eval import RepoPilotJudgeLLM  # noqa: E402
+    from run_generator_eval import NonRetryableJudgeError, RepoPilotJudgeLLM  # noqa: E402
 
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:

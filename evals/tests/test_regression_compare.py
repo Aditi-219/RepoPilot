@@ -648,4 +648,40 @@ def test_compare_subset_mode():
     assert rep["verdict"] == "FAIL"
 
 
+def test_judge_fail_fast_on_401_403_404_and_400_daily_cap(tmp_path, monkeypatch):
+    from unittest.mock import MagicMock, patch
+    from evals.regression.quota import QuotaLedger
+    from evals.scripts.run_generator_eval import NonRetryableJudgeError, RepoPilotJudgeLLM
+
+    ledger = QuotaLedger(path=str(tmp_path / "q.json"))
+    assert ledger.daily_limit == 400
+    assert ledger.remaining_budget("2026-12-05") == 370
+
+    judge = RepoPilotJudgeLLM(
+        judge_provider="gemini",
+        judge_model="gemini-3.5-flash-lite",
+        generator_model="gemini-3.5-flash-lite",
+        judge_cache_path=None,
+        api_key="fake-key",
+        concurrency=1,
+    )
+
+    for status in (401, 403, 404):
+        mock_resp = MagicMock()
+        mock_resp.status_code = status
+        mock_resp.text = f"HTTP {status} error"
+        mock_client = MagicMock()
+        mock_client.__enter__.return_value = mock_client
+        mock_client.__exit__.return_value = False
+        mock_client.post.return_value = mock_resp
+
+        judge.http_requests_count = 0
+        with patch("evals.scripts.run_generator_eval.httpx.Client", return_value=mock_client):
+            with pytest.raises(NonRetryableJudgeError, match=f"Gemini HTTP {status}"):
+                judge.generate("test prompt")
+        # Must fail fast after exactly 1 HTTP call (no retries)
+        assert judge.http_requests_count == 1
+
+
+
 

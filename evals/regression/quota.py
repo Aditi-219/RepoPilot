@@ -8,7 +8,7 @@ from datetime import datetime
 from typing import Any, Callable
 from zoneinfo import ZoneInfo
 
-DAILY_LIMIT = 500
+DAILY_LIMIT = int(os.getenv("EVAL_DAILY_LIMIT", "400"))
 SAFETY_BUFFER = 30
 DEFAULT_RPM_LIMIT = float(os.getenv("EVAL_RPM_LIMIT", "11"))
 PACIFIC_TZ = ZoneInfo("America/Los_Angeles")
