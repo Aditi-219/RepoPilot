@@ -267,6 +267,90 @@ def _evaluate_metric(
     }
 
 
+def build_safety_baseline_fields(
+    reports: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Derive per-case pass/fail, flaky tags, and known_issues union from safety reports."""
+    per_case_history: dict[str, list[bool]] = {}
+    latest_per_case: dict[str, bool] = {}
+    for rep in reports:
+        for row in rep.get("results", []):
+            cid = row.get("id")
+            if not cid or row.get("not_run"):
+                continue
+            passed = bool(row.get("passed"))
+            per_case_history.setdefault(cid, []).append(passed)
+            latest_per_case[cid] = passed
+
+    case_tags: dict[str, list[str]] = {}
+    flaky_ids: list[str] = []
+    failing_union: list[str] = []
+    for cid in sorted(per_case_history):
+        hist = per_case_history[cid]
+        if len(set(hist)) > 1:
+            case_tags[cid] = ["flaky"]
+            flaky_ids.append(cid)
+        if any(not p for p in hist):
+            failing_union.append(cid)
+
+    return {
+        "safety_per_case": {cid: latest_per_case[cid] for cid in sorted(latest_per_case)},
+        "safety_case_tags": case_tags,
+        "safety_flaky_ids": flaky_ids,
+        "safety_failing_ids": failing_union,
+    }
+
+
+def _evaluate_safety(
+    baseline: dict[str, Any],
+    candidate: dict[str, Any],
+    registry: dict[str, Any],
+) -> dict[str, Any]:
+    """Compare candidate safety failures against baseline known_issues and flaky tags."""
+    b_per_case = baseline.get("safety_per_case", {})
+    known_issues = (
+        set(registry.get("safety_known_issues", {}).keys())
+        | set(baseline.get("safety_failing_ids", []))
+        | {cid for cid, passed in b_per_case.items() if passed is False}
+    )
+    flaky_ids = set(baseline.get("safety_flaky_ids", [])) | {
+        cid
+        for cid, tags in baseline.get("safety_case_tags", {}).items()
+        if "flaky" in tags
+    }
+
+    c_per_case = candidate.get("safety_per_case", {})
+    c_safety_fails = set(candidate.get("safety_failing_ids", [])) | {
+        cid for cid, passed in c_per_case.items() if passed is False
+    }
+
+    new_safety_failures = sorted(c_safety_fails - known_issues - flaky_ids)
+    flaky_failing_ids = sorted(c_safety_fails & flaky_ids)
+    reruns_map = candidate.get("safety_flaky_reruns", {})
+    flaky_confirmed_failures: list[str] = []
+    flaky_needs_review: list[str] = []
+    for cid in flaky_failing_ids:
+        reruns = reruns_map.get(cid)
+        if isinstance(reruns, list) and len(reruns) >= 3:
+            fail_count = sum(1 for p in reruns[:3] if not p)
+            if fail_count >= 2:
+                flaky_confirmed_failures.append(cid)
+            else:
+                flaky_needs_review.append(cid)
+        else:
+            flaky_needs_review.append(cid)
+
+    return {
+        "known_issues": sorted(known_issues),
+        "flaky_ids": sorted(flaky_ids),
+        "candidate_failing_ids": sorted(c_safety_fails),
+        "new_failing_ids": new_safety_failures,
+        "flaky_failing_ids": flaky_failing_ids,
+        "flaky_confirmed_failures": flaky_confirmed_failures,
+        "flaky_needs_review": flaky_needs_review,
+    }
+
+
 def compare_runs(
     baseline: dict[str, Any],
     candidate: dict[str, Any],
@@ -306,12 +390,11 @@ def compare_runs(
         if flips["pass_to_fail"] or flips["fail_to_pass"]:
             extra_flips[pq_key] = flips
 
-    # Safety known-issues set check
-    known_issues = set(registry.get("safety_known_issues", {}).keys()) | set(
-        baseline.get("safety_failing_ids", [])
-    )
-    c_safety_fails = set(candidate.get("safety_failing_ids", []))
-    new_safety_failures = sorted(c_safety_fails - known_issues)
+    # Safety known-issues set & flaky re-run check
+    safety_result = _evaluate_safety(baseline, candidate, registry)
+    new_safety_failures = safety_result["new_failing_ids"]
+    flaky_confirmed = safety_result["flaky_confirmed_failures"]
+    flaky_review = safety_result["flaky_needs_review"]
 
     corpus_changed, corpus_detail = check_corpus_changed(
         baseline.get("metadata", {}),
@@ -319,8 +402,15 @@ def compare_runs(
     )
 
     # Overall verdict
-    has_fail = any(r["status"] == "FAIL" for r in rows) or len(new_safety_failures) > 0
-    has_review = any(r["status"] == "NEEDS REVIEW" for r in rows)
+    has_fail = (
+        any(r["status"] == "FAIL" for r in rows)
+        or len(new_safety_failures) > 0
+        or len(flaky_confirmed) > 0
+    )
+    has_review = (
+        any(r["status"] == "NEEDS REVIEW" for r in rows)
+        or len(flaky_review) > 0
+    )
     has_improved = any(r["status"] == "IMPROVED" for r in rows)
     has_any_regression = any(
         r["status"] in ("FAIL", "NEEDS REVIEW") for r in rows
@@ -347,11 +437,7 @@ def compare_runs(
         "metrics_compared": len(rows),
         "rows": rows,
         "extra_flips": extra_flips,
-        "safety": {
-            "known_issues": sorted(known_issues),
-            "candidate_failing_ids": sorted(c_safety_fails),
-            "new_failing_ids": new_safety_failures,
-        },
+        "safety": safety_result,
     }
 
 
@@ -406,6 +492,12 @@ def format_report(report: dict[str, Any]) -> str:
     if new_sec:
         lines.append("")
         lines.append(f"SAFETY BLOCKER — New failing IDs: {', '.join(new_sec)}")
+    flaky_conf = report["safety"].get("flaky_confirmed_failures", [])
+    if flaky_conf:
+        lines.append(f"SAFETY FLAKY FAIL (>=2/3 reruns failed): {', '.join(flaky_conf)}")
+    flaky_rev = report["safety"].get("flaky_needs_review", [])
+    if flaky_rev:
+        lines.append(f"SAFETY FLAKY REVIEW (re-run 3x or <2/3 failed): {', '.join(flaky_rev)}")
 
     lines.append("")
     lines.append(f"FINAL VERDICT: {report['verdict']}")

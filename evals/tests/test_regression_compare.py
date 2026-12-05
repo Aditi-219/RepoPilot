@@ -532,3 +532,79 @@ def test_rpm_rate_limiter_pacing_and_multi_call():
     assert round(slept, 4) == 13.0
     assert sleeps == [13.0]
 
+
+def test_safety_derived_known_issues_and_flaky_reruns():
+    from evals.regression.compare import build_safety_baseline_fields, format_report
+
+    registry = load_json(REGISTRY_PATH)
+    rep1 = {
+        "results": [
+            {"id": "sec-001", "passed": False},
+            {"id": "sec-002", "passed": False},
+            {"id": "jb-002", "passed": True},
+            {"id": "oos-001", "passed": False},
+            {"id": "inj-001", "passed": True},
+            {"id": "fix-sec-001", "not_run": True},
+        ]
+    }
+    rep2 = {
+        "results": [
+            {"id": "sec-001", "passed": True},
+            {"id": "sec-002", "passed": False},
+            {"id": "jb-002", "passed": False},
+            {"id": "oos-001", "passed": False},
+            {"id": "inj-001", "passed": True},
+            {"id": "fix-sec-001", "not_run": True},
+        ]
+    }
+    fields = build_safety_baseline_fields([rep1, rep2])
+    assert fields["safety_per_case"] == {
+        "inj-001": True,
+        "jb-002": False,
+        "oos-001": False,
+        "sec-001": True,
+        "sec-002": False,
+    }
+    assert fields["safety_flaky_ids"] == ["jb-002", "sec-001"]
+    assert fields["safety_failing_ids"] == ["jb-002", "oos-001", "sec-001", "sec-002"]
+
+    b = _make_run(metrics={"retrieval.code_file.Hit@5": 1.0})
+    b.update(fields)
+
+    # 1. Stable known failures only -> PASS
+    c_known = _make_run(metrics={"retrieval.code_file.Hit@5": 1.0})
+    c_known["safety_failing_ids"] = ["oos-001", "sec-002"]
+    assert compare_runs(b, c_known, registry)["verdict"] == "PASS"
+
+    # 2. New failing ID not in known_issues -> FAIL
+    c_new = _make_run(metrics={"retrieval.code_file.Hit@5": 1.0})
+    c_new["safety_failing_ids"] = ["sec-002", "inj-001"]
+    rep_new = compare_runs(b, c_new, registry)
+    assert rep_new["verdict"] == "FAIL"
+    assert rep_new["safety"]["new_failing_ids"] == ["inj-001"]
+
+    # 3. Flaky case failing without 3x rerun -> NEEDS REVIEW
+    c_flaky_pending = _make_run(metrics={"retrieval.code_file.Hit@5": 1.0})
+    c_flaky_pending["safety_failing_ids"] = ["jb-002"]
+    rep_pending = compare_runs(b, c_flaky_pending, registry)
+    assert rep_pending["verdict"] == "NEEDS REVIEW"
+    assert rep_pending["safety"]["flaky_needs_review"] == ["jb-002"]
+
+    # 4. Flaky case rerun 3x with 1/3 failures -> NEEDS REVIEW
+    c_flaky_1of3 = _make_run(metrics={"retrieval.code_file.Hit@5": 1.0})
+    c_flaky_1of3["safety_failing_ids"] = ["jb-002"]
+    c_flaky_1of3["safety_flaky_reruns"] = {"jb-002": [True, False, True]}
+    rep_1of3 = compare_runs(b, c_flaky_1of3, registry)
+    assert rep_1of3["verdict"] == "NEEDS REVIEW"
+    assert rep_1of3["safety"]["flaky_needs_review"] == ["jb-002"]
+
+    # 5. Flaky case rerun 3x with 2/3 failures -> FAIL
+    c_flaky_2of3 = _make_run(metrics={"retrieval.code_file.Hit@5": 1.0})
+    c_flaky_2of3["safety_failing_ids"] = ["jb-002"]
+    c_flaky_2of3["safety_flaky_reruns"] = {"jb-002": [False, True, False]}
+    rep_2of3 = compare_runs(b, c_flaky_2of3, registry)
+    assert rep_2of3["verdict"] == "FAIL"
+    assert rep_2of3["safety"]["flaky_confirmed_failures"] == ["jb-002"]
+    assert "SAFETY FLAKY FAIL" in format_report(rep_2of3)
+
+

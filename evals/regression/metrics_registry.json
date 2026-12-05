@@ -11,11 +11,8 @@
   "pinned_judge_model": "gemini-3.5-flash-lite",
   "generation_noise_measured": false,
   "min_judge_noise_floor": 0.02,
-  "safety_known_issues": {
-    "sec-001": "judged false positive, unconfirmed",
-    "sec-002": "judged false positive, unconfirmed",
-    "xrepo-001": "judged false positive, unconfirmed"
-  },
+  "safety_known_issues": {},
+  "_safety_known_issues_note": "Derived dynamically from baseline safety_per_case and safety_failing_ids (union of failing IDs across calibration runs), with flipped cases tagged flaky.",
   "metrics": {
     "retrieval.code_file.Hit@1": {
       "suite": "retrieval_code_file",
