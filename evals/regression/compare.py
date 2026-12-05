@@ -351,10 +351,56 @@ def _evaluate_safety(
     }
 
 
+def filter_run_to_subset(
+    run: dict[str, Any],
+    subset_ids: set[str],
+) -> dict[str, Any]:
+    """Return a shallow copy of run restricted to question/case IDs in subset_ids."""
+    filtered = dict(run)
+    metrics = dict(run.get("metrics", {}))
+
+    pq_pass = {
+        m_key: {qid: val for qid, val in pq.items() if qid in subset_ids}
+        for m_key, pq in run.get("per_question_pass", {}).items()
+    }
+    pq_scores = {
+        m_key: {qid: val for qid, val in ps.items() if qid in subset_ids}
+        for m_key, ps in run.get("per_question_scores", {}).items()
+    }
+
+    for m_key in list(metrics.keys()):
+        if m_key in pq_scores and pq_scores[m_key]:
+            vals = list(pq_scores[m_key].values())
+            metrics[m_key] = sum(float(v) for v in vals) / len(vals)
+        elif m_key in pq_pass and pq_pass[m_key]:
+            vals = list(pq_pass[m_key].values())
+            metrics[m_key] = sum(1.0 if v else 0.0 for v in vals) / len(vals)
+
+    filtered["metrics"] = metrics
+    filtered["per_question_pass"] = pq_pass
+    if "per_question_scores" in run:
+        filtered["per_question_scores"] = pq_scores
+
+    if "safety_per_case" in run:
+        filtered["safety_per_case"] = {
+            cid: val for cid, val in run["safety_per_case"].items() if cid in subset_ids
+        }
+    if "safety_failing_ids" in run:
+        filtered["safety_failing_ids"] = [
+            cid for cid in run["safety_failing_ids"] if cid in subset_ids
+        ]
+    if "safety_flaky_ids" in run:
+        filtered["safety_flaky_ids"] = [
+            cid for cid in run["safety_flaky_ids"] if cid in subset_ids
+        ]
+    return filtered
+
+
 def compare_runs(
     baseline: dict[str, Any],
     candidate: dict[str, Any],
     registry: dict[str, Any] | None = None,
+    subset_ids: list[str] | set[str] | None = None,
 ) -> dict[str, Any]:
     """Compare candidate run against baseline and return structured report."""
     if registry is None:
@@ -364,6 +410,11 @@ def compare_runs(
         baseline.get("metadata", {}),
         candidate.get("metadata", {}),
     )
+
+    subset_set = {s.strip() for s in subset_ids if s.strip()} if subset_ids else None
+    if subset_set:
+        baseline = filter_run_to_subset(baseline, subset_set)
+        candidate = filter_run_to_subset(candidate, subset_set)
 
     reg_metrics: dict[str, dict[str, Any]] = registry.get("metrics", {})
     b_metrics: dict[str, float] = baseline.get("metrics", {})
@@ -425,6 +476,7 @@ def compare_runs(
 
     return {
         "verdict": verdict,
+        "subset_ids": sorted(subset_set) if subset_set else None,
         "corpus_changed": corpus_changed,
         "corpus_detail": corpus_detail,
         "verdict_note": (
@@ -510,13 +562,23 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--candidate", required=True, help="Path to candidate run JSON")
     parser.add_argument("--registry", default=DEFAULT_REGISTRY_PATH, help="Path to metrics_registry.json")
     parser.add_argument("--json-out", default=None, help="Optional path to write JSON report")
+    parser.add_argument(
+        "--subset",
+        default=None,
+        help="Comma-separated question/case IDs to restrict baseline and candidate comparison",
+    )
     args = parser.parse_args(argv)
 
     try:
         baseline = load_json(args.baseline)
         candidate = load_json(args.candidate)
         registry = load_json(args.registry)
-        report = compare_runs(baseline, candidate, registry)
+        subset_ids = (
+            [s.strip() for s in args.subset.split(",") if s.strip()]
+            if args.subset
+            else None
+        )
+        report = compare_runs(baseline, candidate, registry, subset_ids=subset_ids)
     except MetadataMismatchError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1

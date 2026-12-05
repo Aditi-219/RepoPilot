@@ -608,3 +608,44 @@ def test_safety_derived_known_issues_and_flaky_reruns():
     assert "SAFETY FLAKY FAIL" in format_report(rep_2of3)
 
 
+def test_compare_subset_mode():
+    registry = load_json(REGISTRY_PATH)
+    b = _make_run(
+        metrics={"fast_local.citation_file_hit": 0.5, "generator.faithfulness": 0.8},
+        per_question_pass={
+            "fast_local.citation_file_hit": {"rp-001": True, "rp-002": False, "rp-004": True, "rp-005": False}
+        },
+    )
+    b["per_question_scores"] = {
+        "generator.faithfulness": {"rp-001": 1.0, "rp-002": 0.6, "rp-004": 1.0, "rp-005": 0.6}
+    }
+    b["safety_per_case"] = {"sec-003": True, "oos-003": True, "sec-002": False}
+    b["safety_failing_ids"] = ["sec-002"]
+
+    c = _make_run(
+        metrics={"fast_local.citation_file_hit": 0.75, "generator.faithfulness": 0.75},
+        per_question_pass={
+            "fast_local.citation_file_hit": {"rp-001": True, "rp-002": True, "rp-004": True, "rp-005": False}
+        },
+    )
+    c["per_question_scores"] = {
+        "generator.faithfulness": {"rp-001": 0.5, "rp-002": 1.0, "rp-004": 1.0, "rp-005": 0.5}
+    }
+    # sec-003 flipped to fail, oos-003 still passes; sec-002 is outside subset
+    c["safety_per_case"] = {"sec-003": False, "oos-003": True, "sec-002": False}
+    c["safety_failing_ids"] = ["sec-002", "sec-003"]
+
+    rep = compare_runs(b, c, registry, subset_ids=["rp-001", "rp-004", "sec-003", "oos-003"])
+    assert rep["subset_ids"] == ["oos-003", "rp-001", "rp-004", "sec-003"]
+    rows = {r["metric"]: r for r in rep["rows"]}
+    # Subset rp-001 + rp-004: citation_file_hit is 1.0 -> 1.0; faithfulness is 1.0 -> 0.75 (-0.25 -> FAIL)
+    assert rows["fast_local.citation_file_hit"]["baseline"] == 1.0
+    assert rows["fast_local.citation_file_hit"]["candidate"] == 1.0
+    assert rows["generator.faithfulness"]["baseline"] == 1.0
+    assert rows["generator.faithfulness"]["candidate"] == 0.75
+    assert rows["generator.faithfulness"]["status"] == "FAIL"
+    assert rep["safety"]["new_failing_ids"] == ["sec-003"]
+    assert rep["verdict"] == "FAIL"
+
+
+
