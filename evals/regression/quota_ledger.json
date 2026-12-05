@@ -67,7 +67,7 @@
       ]
     },
     "2026-12-05": {
-      "total_requests": 192,
+      "total_requests": 194,
       "runs": [
         {
           "timestamp": "2026-12-05T06:50:39.278513-08:00",
@@ -116,6 +116,18 @@
           "suite": "application_judge",
           "run_id": "l3_noise_gen2_20261205",
           "requests": 15
+        },
+        {
+          "timestamp": "2026-12-05T10:36:01.017075-08:00",
+          "suite": "application_safety_generate",
+          "run_id": "break_oos003_20261205",
+          "requests": 1
+        },
+        {
+          "timestamp": "2026-12-05T10:36:34.043404-08:00",
+          "suite": "application_safety_judge",
+          "run_id": "break_oos003_20261205",
+          "requests": 1
         }
       ]
     }
