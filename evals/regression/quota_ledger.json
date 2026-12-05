@@ -26,7 +26,7 @@
       ]
     },
     "2026-11-29": {
-      "total_requests": 380,
+      "total_requests": 423,
       "runs": [
         {
           "timestamp": "2026-11-29T10:06:02.427229-08:00",
@@ -51,6 +51,71 @@
           "suite": "application_generate_retry2",
           "run_id": "l3_gen_20261129",
           "requests": 7
+        },
+        {
+          "timestamp": "2026-11-29T12:02:34.895673-08:00",
+          "suite": "application_safety_generate",
+          "run_id": "l3_full_v2_20261129",
+          "requests": 31
+        },
+        {
+          "timestamp": "2026-11-29T12:04:38.925803-08:00",
+          "suite": "application_safety_judge",
+          "run_id": "l3_full_v2_20261129",
+          "requests": 12
+        }
+      ]
+    },
+    "2026-12-05": {
+      "total_requests": 192,
+      "runs": [
+        {
+          "timestamp": "2026-12-05T06:50:39.278513-08:00",
+          "suite": "smoke_key_check",
+          "run_id": "key_check_20261205",
+          "requests": 1
+        },
+        {
+          "timestamp": "2026-12-05T07:00:15.354841-08:00",
+          "suite": "application_judge",
+          "run_id": "l3_full_v2_20261129",
+          "requests": 96
+        },
+        {
+          "timestamp": "2026-12-05T07:03:32.076866-08:00",
+          "suite": "application_safety_generate",
+          "run_id": "l3_full_v2_20261129",
+          "requests": 9
+        },
+        {
+          "timestamp": "2026-12-05T07:04:29.710278-08:00",
+          "suite": "application_safety_judge",
+          "run_id": "l3_full_v2_20261129",
+          "requests": 3
+        },
+        {
+          "timestamp": "2026-12-05T07:06:49.068046-08:00",
+          "suite": "application_generate",
+          "run_id": "l3_noise_gen1_20261205",
+          "requests": 22
+        },
+        {
+          "timestamp": "2026-12-05T07:09:53.775213-08:00",
+          "suite": "application_generate",
+          "run_id": "l3_noise_gen2_20261205",
+          "requests": 31
+        },
+        {
+          "timestamp": "2026-12-05T07:11:50.980000-08:00",
+          "suite": "application_judge",
+          "run_id": "l3_noise_gen1_20261205",
+          "requests": 15
+        },
+        {
+          "timestamp": "2026-12-05T07:14:08.037124-08:00",
+          "suite": "application_judge",
+          "run_id": "l3_noise_gen2_20261205",
+          "requests": 15
         }
       ]
     }

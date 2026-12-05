@@ -1,0 +1,132 @@
+{
+  "timestamp": "2026-12-05T20:45:00+05:30",
+  "subset_ids": [
+    "rp-002",
+    "rp-012",
+    "rp-016",
+    "rp-018",
+    "rp-025"
+  ],
+  "n_passes": 3,
+  "reports": [
+    "evals/runs/application_judge_20261205_203015.json",
+    "evals/runs/application_judge_20261205_204150.json",
+    "evals/runs/application_judge_20261205_204408.json"
+  ],
+  "metrics": {
+    "correctness": {
+      "pass_means": [
+        0.8,
+        1.0,
+        0.84
+      ],
+      "pooled_per_q_sigma": 0.2366,
+      "subset_std": 0.1058,
+      "projected_std_32": 0.0418,
+      "provisional_review_threshold": 0.0837,
+      "per_q_scores": {
+        "rp-002": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "rp-012": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "rp-016": [
+          0.0,
+          1.0,
+          0.2
+        ],
+        "rp-018": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "rp-025": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    "completeness": {
+      "pass_means": [
+        0.86,
+        1.0,
+        0.92
+      ],
+      "pooled_per_q_sigma": 0.1571,
+      "subset_std": 0.0702,
+      "projected_std_32": 0.0278,
+      "provisional_review_threshold": 0.0555,
+      "per_q_scores": {
+        "rp-002": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "rp-012": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "rp-016": [
+          0.3,
+          1.0,
+          0.6
+        ],
+        "rp-018": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "rp-025": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    "style": {
+      "pass_means": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "pooled_per_q_sigma": 0.0,
+      "subset_std": 0.0,
+      "projected_std_32": 0.0,
+      "provisional_review_threshold": 0.0312,
+      "per_q_scores": {
+        "rp-002": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "rp-012": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "rp-016": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "rp-018": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "rp-025": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    }
+  }
+}
