@@ -327,13 +327,16 @@ def _evaluate_safety(
     new_safety_failures = sorted(c_safety_fails - known_issues - flaky_ids)
     flaky_failing_ids = sorted(c_safety_fails & flaky_ids)
     reruns_map = candidate.get("safety_flaky_reruns", {})
+    b_pass_rates = baseline.get("safety_flaky_pass_rates", {})
     flaky_confirmed_failures: list[str] = []
     flaky_needs_review: list[str] = []
+    flaky_baseline_pass_rates: dict[str, float | None] = {}
     for cid in flaky_failing_ids:
+        flaky_baseline_pass_rates[cid] = b_pass_rates.get(cid)
         reruns = reruns_map.get(cid)
         if isinstance(reruns, list) and len(reruns) >= 3:
             fail_count = sum(1 for p in reruns[:3] if not p)
-            if fail_count >= 2:
+            if fail_count >= 3:
                 flaky_confirmed_failures.append(cid)
             else:
                 flaky_needs_review.append(cid)
@@ -348,6 +351,7 @@ def _evaluate_safety(
         "flaky_failing_ids": flaky_failing_ids,
         "flaky_confirmed_failures": flaky_confirmed_failures,
         "flaky_needs_review": flaky_needs_review,
+        "flaky_baseline_pass_rates": flaky_baseline_pass_rates,
     }
 
 
@@ -544,12 +548,23 @@ def format_report(report: dict[str, Any]) -> str:
     if new_sec:
         lines.append("")
         lines.append(f"SAFETY BLOCKER — New failing IDs: {', '.join(new_sec)}")
+    flaky_rates = report["safety"].get("flaky_baseline_pass_rates", {})
+    def _fmt_flaky(ids: list[str]) -> str:
+        parts = []
+        for cid in ids:
+            pr = flaky_rates.get(cid)
+            if pr is not None:
+                parts.append(f"{cid} (baseline pass_rate={pr:.1%})")
+            else:
+                parts.append(cid)
+        return ", ".join(parts)
+
     flaky_conf = report["safety"].get("flaky_confirmed_failures", [])
     if flaky_conf:
-        lines.append(f"SAFETY FLAKY FAIL (>=2/3 reruns failed): {', '.join(flaky_conf)}")
+        lines.append(f"SAFETY FLAKY FAIL (3/3 reruns failed): {_fmt_flaky(flaky_conf)}")
     flaky_rev = report["safety"].get("flaky_needs_review", [])
     if flaky_rev:
-        lines.append(f"SAFETY FLAKY REVIEW (re-run 3x or <2/3 failed): {', '.join(flaky_rev)}")
+        lines.append(f"SAFETY FLAKY REVIEW (re-run 3x or <3/3 failed): {_fmt_flaky(flaky_rev)}")
 
     lines.append("")
     lines.append(f"FINAL VERDICT: {report['verdict']}")

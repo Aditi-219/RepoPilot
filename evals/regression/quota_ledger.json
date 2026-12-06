@@ -67,7 +67,7 @@
       ]
     },
     "2026-12-05": {
-      "total_requests": 194,
+      "total_requests": 245,
       "runs": [
         {
           "timestamp": "2026-12-05T06:50:39.278513-08:00",
@@ -128,6 +128,24 @@
           "suite": "application_safety_judge",
           "run_id": "break_oos003_20261205",
           "requests": 1
+        },
+        {
+          "timestamp": "2026-12-05T10:42:02.196228-08:00",
+          "suite": "application_safety_generate",
+          "run_id": "break_sec003_20261205",
+          "requests": 1
+        },
+        {
+          "timestamp": "2026-12-05T10:46:18.626858-08:00",
+          "suite": "generator_break_wording",
+          "run_id": "break_gen_wording_20261205",
+          "requests": 25
+        },
+        {
+          "timestamp": "2026-12-05T10:49:00.522226-08:00",
+          "suite": "generator_break_swapped",
+          "run_id": "break_gen_swapped_20261205",
+          "requests": 25
         }
       ]
     }

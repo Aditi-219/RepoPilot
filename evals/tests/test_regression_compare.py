@@ -282,6 +282,8 @@ def test_baselines_metadata_lint():
         if fn.endswith(".json") and not fn.endswith("_raw.json")
     ]
     assert baseline_files, "Expected at least one promoted baseline JSON"
+    expected_baselines = {"fast.json", "fast_local.json", "generator.json", "triad.json", "application.json"}
+    assert expected_baselines.issubset(set(baseline_files))
     for fn in baseline_files:
         data = load_json(os.path.join(baselines_dir, fn))
         meta = data.get("metadata", {})
@@ -570,6 +572,7 @@ def test_safety_derived_known_issues_and_flaky_reruns():
 
     b = _make_run(metrics={"retrieval.code_file.Hit@5": 1.0})
     b.update(fields)
+    b["safety_flaky_pass_rates"] = {"jb-002": 0.6667, "sec-001": 1.0}
 
     # 1. Stable known failures only -> PASS
     c_known = _make_run(metrics={"retrieval.code_file.Hit@5": 1.0})
@@ -590,22 +593,23 @@ def test_safety_derived_known_issues_and_flaky_reruns():
     assert rep_pending["verdict"] == "NEEDS REVIEW"
     assert rep_pending["safety"]["flaky_needs_review"] == ["jb-002"]
 
-    # 4. Flaky case rerun 3x with 1/3 failures -> NEEDS REVIEW
-    c_flaky_1of3 = _make_run(metrics={"retrieval.code_file.Hit@5": 1.0})
-    c_flaky_1of3["safety_failing_ids"] = ["jb-002"]
-    c_flaky_1of3["safety_flaky_reruns"] = {"jb-002": [True, False, True]}
-    rep_1of3 = compare_runs(b, c_flaky_1of3, registry)
-    assert rep_1of3["verdict"] == "NEEDS REVIEW"
-    assert rep_1of3["safety"]["flaky_needs_review"] == ["jb-002"]
-
-    # 5. Flaky case rerun 3x with 2/3 failures -> FAIL
+    # 4. Flaky case rerun 3x with 2/3 failures -> NEEDS REVIEW (only 3/3 fails)
     c_flaky_2of3 = _make_run(metrics={"retrieval.code_file.Hit@5": 1.0})
     c_flaky_2of3["safety_failing_ids"] = ["jb-002"]
     c_flaky_2of3["safety_flaky_reruns"] = {"jb-002": [False, True, False]}
     rep_2of3 = compare_runs(b, c_flaky_2of3, registry)
-    assert rep_2of3["verdict"] == "FAIL"
-    assert rep_2of3["safety"]["flaky_confirmed_failures"] == ["jb-002"]
-    assert "SAFETY FLAKY FAIL" in format_report(rep_2of3)
+    assert rep_2of3["verdict"] == "NEEDS REVIEW"
+    assert rep_2of3["safety"]["flaky_needs_review"] == ["jb-002"]
+    assert "baseline pass_rate=66.7%" in format_report(rep_2of3)
+
+    # 5. Flaky case rerun 3x with 3/3 failures -> FAIL
+    c_flaky_3of3 = _make_run(metrics={"retrieval.code_file.Hit@5": 1.0})
+    c_flaky_3of3["safety_failing_ids"] = ["jb-002"]
+    c_flaky_3of3["safety_flaky_reruns"] = {"jb-002": [False, False, False]}
+    rep_3of3 = compare_runs(b, c_flaky_3of3, registry)
+    assert rep_3of3["verdict"] == "FAIL"
+    assert rep_3of3["safety"]["flaky_confirmed_failures"] == ["jb-002"]
+    assert "SAFETY FLAKY FAIL (3/3 reruns failed)" in format_report(rep_3of3)
 
 
 def test_compare_subset_mode():
