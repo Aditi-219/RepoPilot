@@ -45,7 +45,7 @@ sys.path.insert(0, REPO_ROOT)
 sys.path.insert(0, os.path.join(REPO_ROOT, "backend"))
 sys.path.insert(0, os.path.join(REPO_ROOT, "evals", "scripts"))
 
-from evals.regression.quota import DEFAULT_RPM_LIMIT, QuotaLedger, RpmRateLimiter
+from evals.regression.quota import DEFAULT_RPM_LIMIT, QuotaExceededError, QuotaLedger, RpmRateLimiter
 
 load_dotenv(os.path.join(REPO_ROOT, "backend", ".env"))
 
@@ -1357,6 +1357,12 @@ def main() -> None:
     if args.dry_run:
         print(f"DRY RUN — 0 Gemini requests made. Estimated judge requests: {est_requests}")
         return
+
+    try:
+        QuotaLedger().check_budget(est_requests)
+    except QuotaExceededError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        sys.exit(2)
 
     total_http = 0
     if args.estimate_noise:
