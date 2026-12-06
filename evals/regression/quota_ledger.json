@@ -148,6 +148,47 @@
           "requests": 25
         }
       ]
+    },
+    "2026-12-06": {
+      "total_requests": 100,
+      "runs": [
+        {
+          "timestamp": "2026-12-06T01:03:28.089394-08:00",
+          "suite": "application_safety_generate",
+          "run_id": "phase2_safety_20261206",
+          "requests": 26
+        },
+        {
+          "timestamp": "2026-12-06T01:04:52.844576-08:00",
+          "suite": "application_safety_generate",
+          "run_id": "phase2_jb002_10x_20261206",
+          "requests": 10
+        },
+        {
+          "timestamp": "2026-12-06T01:07:26.654966-08:00",
+          "suite": "application_generate",
+          "run_id": "phase2_l3_5q_20261206",
+          "requests": 27
+        },
+        {
+          "timestamp": "2026-12-06T01:09:31.864451-08:00",
+          "suite": "application_safety_judge",
+          "run_id": "phase2_safety_20261206",
+          "requests": 12
+        },
+        {
+          "timestamp": "2026-12-06T01:11:16.895280-08:00",
+          "suite": "application_safety_judge",
+          "run_id": "phase2_jb002_10x_20261206",
+          "requests": 10
+        },
+        {
+          "timestamp": "2026-12-06T01:13:28.040248-08:00",
+          "suite": "application_judge",
+          "run_id": "phase2_l3_5q_20261206",
+          "requests": 15
+        }
+      ]
     }
   }
 }
