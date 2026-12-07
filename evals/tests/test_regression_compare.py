@@ -420,7 +420,7 @@ def test_quota_ledger_budget_guard(tmp_path):
     from evals.regression.quota import QuotaExceededError, QuotaLedger
 
     ledger_path = str(tmp_path / "quota_ledger.json")
-    ledger = QuotaLedger(path=ledger_path, daily_limit=500, buffer=30)
+    ledger = QuotaLedger(path=ledger_path, daily_limit=500, buffer=30, allow_higher_cap=True)
     ledger.record("generator", "r1", 218, date_str="2026-11-28")
     ledger.record("generator_noise", "r2", 125, date_str="2026-11-28")
     assert ledger.used_on("2026-11-28") == 343
@@ -743,6 +743,20 @@ def test_l3_generation_row_boundary_ledger_stop(tmp_path, monkeypatch):
     assert QuotaLedger(path=ledger_path, daily_limit=400, buffer=30).remaining_budget() == 4
     with pytest.raises(QuotaExceededError):
         QuotaLedger(path=ledger_path, daily_limit=400, buffer=30).check_budget(96)
+
+
+def test_eval_daily_limit_override_requires_allow_higher_cap(tmp_path, monkeypatch, capsys):
+    from evals.regression.quota import QuotaLedger
+
+    ledger_path = str(tmp_path / "quota_ledger.json")
+    monkeypatch.setenv("EVAL_DAILY_LIMIT", "500")
+    with pytest.raises(ValueError, match="--allow-higher-cap"):
+        QuotaLedger(path=ledger_path)
+
+    ledger = QuotaLedger(path=ledger_path, allow_higher_cap=True)
+    assert ledger.daily_limit == 500
+    assert "WARNING: Daily Gemini limit overridden to 500" in capsys.readouterr().err
+
 
 
 

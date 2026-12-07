@@ -3,18 +3,46 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import time
 from datetime import datetime
 from typing import Any, Callable
 from zoneinfo import ZoneInfo
 
-DAILY_LIMIT = int(os.getenv("EVAL_DAILY_LIMIT", "400"))
+DEFAULT_DAILY_LIMIT = 400
+DAILY_LIMIT = DEFAULT_DAILY_LIMIT
 SAFETY_BUFFER = 30
 DEFAULT_RPM_LIMIT = float(os.getenv("EVAL_RPM_LIMIT", "11"))
 PACIFIC_TZ = ZoneInfo("America/Los_Angeles")
 DEFAULT_LEDGER_PATH = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "quota_ledger.json"
 )
+
+
+def resolve_daily_limit(
+    daily_limit: int | None = None,
+    allow_higher_cap: bool = False,
+) -> int:
+    """Resolve daily Gemini cap (default 400). Raises if env > 400 without allow_higher_cap."""
+    env_raw = os.getenv("EVAL_DAILY_LIMIT", "").strip()
+    if daily_limit is not None:
+        resolved = int(daily_limit)
+    elif env_raw:
+        resolved = int(env_raw)
+    else:
+        resolved = DEFAULT_DAILY_LIMIT
+
+    if resolved > DEFAULT_DAILY_LIMIT:
+        if not allow_higher_cap:
+            raise ValueError(
+                f"Configured daily limit ({resolved}) exceeds default max ({DEFAULT_DAILY_LIMIT}). "
+                f"Pass --allow-higher-cap explicitly to override."
+            )
+        print(
+            f"WARNING: Daily Gemini limit overridden to {resolved} (> default max {DEFAULT_DAILY_LIMIT})!",
+            file=sys.stderr,
+        )
+    return resolved
 
 
 def today_pacific() -> str:
@@ -31,11 +59,12 @@ class QuotaLedger:
     def __init__(
         self,
         path: str = DEFAULT_LEDGER_PATH,
-        daily_limit: int = DAILY_LIMIT,
+        daily_limit: int | None = None,
         buffer: int = SAFETY_BUFFER,
+        allow_higher_cap: bool = False,
     ) -> None:
         self.path = path
-        self.daily_limit = int(daily_limit)
+        self.daily_limit = resolve_daily_limit(daily_limit, allow_higher_cap=allow_higher_cap)
         self.buffer = int(buffer)
         self.data: dict[str, Any] = self._load()
 
