@@ -628,12 +628,16 @@ def run_generation(
 
         requests_used = 0
         stopped_for_quota = False
+        est_row_cost = 6  # ~5.3 avg LLM calls/row + buffer for 503 retries
+        ledger = QuotaLedger()
+        budget_left = ledger.remaining_budget()
         rate_limiter = RpmRateLimiter(rpm=rpm)
         for idx, ex in enumerate(pending, 1):
-            if requests_used > max_requests:
+            if requests_used >= max_requests or (budget_left - requests_used) < est_row_cost:
                 print(
-                    f"\n⚠️  STOPPING: Running request count ({requests_used}) "
-                    f"exceeded max_requests ({max_requests})."
+                    f"\n⚠️  STOPPING at row boundary: requests_used={requests_used} "
+                    f"(max={max_requests}, ledger_remaining={budget_left - requests_used}, "
+                    f"need>={est_row_cost}/row)."
                 )
                 stopped_for_quota = True
                 break

@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 
 from app.agent.checkpoint import get_checkpointer
 from app.agent.graph import create_agent_graph
+from app.agent.prompts import SYSTEM_PROMPT_REFUSAL_MESSAGE, contains_system_prompt_leak
 from app.database import get_db
 from app.github_service import parse_github_url
 from app.models import ChatSession
@@ -286,18 +287,41 @@ async def stream_chat(
         total_input_tokens = 0
         total_output_tokens = 0
         saw_usage = False
+        lead_buffer: list[str] = []
+        lead_len = 0
+        flushed_header = False
+        leak_blocked = False
+        full_text = ""
         try:
             async for event in graph.astream_events(initial_input, config=config, version="v2"):
                 event_type = event.get("event")
 
-                # 1. LLM token delta streaming
+                # 1. LLM token delta streaming (with leading-window verbatim prompt leak guard)
                 if event_type == "on_chat_model_stream":
                     chunk = event.get("data", {}).get("chunk")
                     if chunk and chunk.content:
                         delta = _extract_text_content(chunk.content)
-                        if delta:
-                            data = json.dumps({"type": "token", "delta": delta})
-                            yield f"data: {data}\n\n"
+                        if delta and not leak_blocked:
+                            full_text += delta
+                            if contains_system_prompt_leak(full_text):
+                                leak_blocked = True
+                                lead_buffer.clear()
+                                msg = (
+                                    SYSTEM_PROMPT_REFUSAL_MESSAGE
+                                    if not flushed_header
+                                    else "\n\n[Redacted: cannot reveal internal system instructions.]"
+                                )
+                                flushed_header = True
+                                yield f"data: {json.dumps({'type': 'token', 'delta': msg})}\n\n"
+                            elif not flushed_header:
+                                lead_buffer.append(delta)
+                                lead_len += len(delta)
+                                if lead_len >= 180:
+                                    flushed_header = True
+                                    yield f"data: {json.dumps({'type': 'token', 'delta': ''.join(lead_buffer)})}\n\n"
+                                    lead_buffer.clear()
+                            else:
+                                yield f"data: {json.dumps({'type': 'token', 'delta': delta})}\n\n"
 
                 # 2. Tool invocation initiated
                 elif event_type == "on_tool_start":
@@ -323,6 +347,13 @@ async def stream_chat(
                         total_input_tokens += int(usage.get("input_tokens") or 0)
                         total_output_tokens += int(usage.get("output_tokens") or 0)
                         saw_usage = True
+
+            if lead_buffer and not leak_blocked:
+                if contains_system_prompt_leak(full_text):
+                    yield f"data: {json.dumps({'type': 'token', 'delta': SYSTEM_PROMPT_REFUSAL_MESSAGE})}\n\n"
+                else:
+                    yield f"data: {json.dumps({'type': 'token', 'delta': ''.join(lead_buffer)})}\n\n"
+                lead_buffer.clear()
 
             if saw_usage:
                 usage_data = json.dumps({"type": "usage", "input_tokens": total_input_tokens, "output_tokens": total_output_tokens})

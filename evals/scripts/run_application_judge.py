@@ -45,7 +45,7 @@ sys.path.insert(0, REPO_ROOT)
 sys.path.insert(0, os.path.join(REPO_ROOT, "backend"))
 sys.path.insert(0, os.path.join(REPO_ROOT, "evals", "scripts"))
 
-from evals.regression.quota import DEFAULT_RPM_LIMIT, QuotaLedger, RpmRateLimiter
+from evals.regression.quota import DEFAULT_RPM_LIMIT, QuotaExceededError, QuotaLedger, RpmRateLimiter
 
 load_dotenv(os.path.join(REPO_ROOT, "backend", ".env"))
 
@@ -1275,6 +1275,8 @@ def main() -> None:
                         help=f"Client-side RPM pacing limit (0 to disable, default: {DEFAULT_RPM_LIMIT})")
     parser.add_argument("--run-id", default=None,
                         help="Run ID recorded in evals/regression/quota_ledger.json")
+    parser.add_argument("--allow-higher-cap", action="store_true",
+                        help="Allow EVAL_DAILY_LIMIT above the default 400/day cap (prints warning)")
     args = parser.parse_args()
 
     input_path = args.input or _latest_application_run()
@@ -1357,6 +1359,12 @@ def main() -> None:
     if args.dry_run:
         print(f"DRY RUN — 0 Gemini requests made. Estimated judge requests: {est_requests}")
         return
+
+    try:
+        QuotaLedger(allow_higher_cap=args.allow_higher_cap).check_budget(est_requests)
+    except QuotaExceededError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        sys.exit(2)
 
     total_http = 0
     if args.estimate_noise:

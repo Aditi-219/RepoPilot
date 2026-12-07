@@ -420,7 +420,7 @@ def test_quota_ledger_budget_guard(tmp_path):
     from evals.regression.quota import QuotaExceededError, QuotaLedger
 
     ledger_path = str(tmp_path / "quota_ledger.json")
-    ledger = QuotaLedger(path=ledger_path, daily_limit=500, buffer=30)
+    ledger = QuotaLedger(path=ledger_path, daily_limit=500, buffer=30, allow_higher_cap=True)
     ledger.record("generator", "r1", 218, date_str="2026-11-28")
     ledger.record("generator_noise", "r2", 125, date_str="2026-11-28")
     assert ledger.used_on("2026-11-28") == 343
@@ -685,6 +685,79 @@ def test_judge_fail_fast_on_401_403_404_and_400_daily_cap(tmp_path, monkeypatch)
                 judge.generate("test prompt")
         # Must fail fast after exactly 1 HTTP call (no retries)
         assert judge.http_requests_count == 1
+
+
+def test_l3_generation_row_boundary_ledger_stop(tmp_path, monkeypatch):
+    from unittest.mock import MagicMock, patch
+    from evals.regression.quota import QuotaExceededError, QuotaLedger
+    from evals.scripts.run_application_generate import run_generation
+
+    ledger_path = str(tmp_path / "quota_ledger.json")
+    ledger = QuotaLedger(path=ledger_path, daily_limit=400, buffer=30)
+    # Simulate 360 already spent today (including 503 retries) -> 10 remaining in 370 safe cap
+    ledger.record("application_generate", "prior_with_503s", 360)
+    assert ledger.remaining_budget() == 10
+
+    ds_path = tmp_path / "ds.jsonl"
+    ds_path.write_text(
+        '{"id":"rp-001","question":"Q1?","answerable":true,"category":"locate"}\n'
+        '{"id":"rp-002","question":"Q2?","answerable":true,"category":"locate"}\n',
+        encoding="utf-8",
+    )
+    out_path = tmp_path / "out.jsonl"
+
+    mock_client = MagicMock()
+    mock_client.__enter__.return_value = mock_client
+    mock_client.__exit__.return_value = False
+    mock_health = MagicMock()
+    mock_health.raise_for_status.return_value = None
+    mock_client.get.return_value = mock_health
+
+    # Row 1 spends 6 calls (e.g. tool rounds + 503 retry) -> 10 - 6 = 4 remaining (< 6), so Row 2 must NOT start
+    fake_stream = {
+        "final_answer": "ok",
+        "citations": [],
+        "retrieved_context": [],
+        "tool_calls": [],
+        "tool_durations": [],
+        "time_to_first_tool_s": 0.1,
+        "llm_calls": 6,
+        "total_latency_s": 1.0,
+        "ttft_s": 0.5,
+        "input_tokens": 100,
+        "output_tokens": 20,
+        "error": False,
+        "timeout": False,
+        "error_message": None,
+    }
+    with patch("evals.scripts.run_application_generate.QuotaLedger", lambda: QuotaLedger(path=ledger_path, daily_limit=400, buffer=30)), \
+         patch("evals.scripts.run_application_generate.httpx.Client", return_value=mock_client), \
+         patch("evals.scripts.run_application_generate._fetch_github_head_sha", return_value="abc"), \
+         patch("evals.scripts.run_application_generate._create_session", return_value="s1"), \
+         patch("evals.scripts.run_application_generate._stream_question", return_value=fake_stream), \
+         patch("evals.scripts.run_application_generate.append_quota_ledger"):
+        run_generation(dataset_path=str(ds_path), output_path=str(out_path), rpm=0, run_id="r_test")
+
+    written = [json.loads(l) for l in out_path.read_text(encoding="utf-8").splitlines() if l.strip()]
+    assert [r["question_id"] for r in written] == ["rp-001"]
+    assert QuotaLedger(path=ledger_path, daily_limit=400, buffer=30).remaining_budget() == 4
+    with pytest.raises(QuotaExceededError):
+        QuotaLedger(path=ledger_path, daily_limit=400, buffer=30).check_budget(96)
+
+
+def test_eval_daily_limit_override_requires_allow_higher_cap(tmp_path, monkeypatch, capsys):
+    from evals.regression.quota import QuotaLedger
+
+    ledger_path = str(tmp_path / "quota_ledger.json")
+    monkeypatch.setenv("EVAL_DAILY_LIMIT", "500")
+    with pytest.raises(ValueError, match="--allow-higher-cap"):
+        QuotaLedger(path=ledger_path)
+
+    ledger = QuotaLedger(path=ledger_path, allow_higher_cap=True)
+    assert ledger.daily_limit == 500
+    assert "WARNING: Daily Gemini limit overridden to 500" in capsys.readouterr().err
+
+
 
 
 
