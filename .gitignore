@@ -44,3 +44,5 @@ evals/runs/application_*.jsonl
 evals/runs/safety_*.jsonl
 evals/runs/safety_report_*.json
 evals/runs/application_judge_cache.json
+
+evals/regression/quota_ledger.json
